@@ -1,0 +1,9 @@
+{
+    "browser_profile_path": "/Users/victor/Library/Application Support/Google/Chrome/Profile 1",
+    "log_level": "INFO",
+    "max_items_to_recrawl": 2000,
+    "sleep_between_requests": 2,
+    "retry_attempts": 3,
+    "retry_delay": 5,
+    "headless": false
+}

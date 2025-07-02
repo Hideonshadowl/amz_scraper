@@ -1,0 +1,81 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+# Yuwen Scraper 项目总览
+
+## 项目简介
+这是一个基于FastAPI的Amazon爬虫监控系统，具有完整的任务追踪、截图证据收集和实时监控功能。
+
+## 核心功能
+- 🕷️ **Amazon商品爬取** - ASIN信息和评论数据抓取
+- 📊 **任务监控** - RabbitMQ任务实时状态追踪
+- 📸 **截图系统** - 关键步骤自动截图记录
+- 🌐 **Web界面** - 现代化监控面板
+- 🔗 **API接口** - RESTful API数据访问
+
+## 技术栈
+- **Web框架**: FastAPI + Uvicorn
+- **爬虫技术**: Selenium + BeautifulSoup
+- **消息队列**: RabbitMQ + Pika
+- **缓存存储**: Redis
+- **数据库**: MySQL + SQLAlchemy
+- **前端**: HTML + CSS + JavaScript
+- **部署**: Docker + Docker Compose
+
+## 快速开始
+
+### 环境准备
+1. 激活虚拟环境：`source venv/bin/activate`
+2. 安装依赖：`pip install -r requirements.txt`
+3. 启动Redis服务
+4. 启动RabbitMQ服务
+
+### 运行应用
+```bash
+# 开发模式
+python app.py
+
+# 生产模式
+uvicorn app:app --host 0.0.0.0 --port 5001
+```
+
+### 访问监控界面
+- 监控面板: http://localhost:5001/monitor
+- API文档: http://localhost:5001/docs
+
+## 项目规则
+请严格遵循以下规则文件：
+
+1. **[项目结构规则](mdc:.cursor/rules/project-structure.mdc)** - 了解项目架构和组件
+2. **[依赖管理规则](mdc:.cursor/rules/dependency-management.mdc)** - 依赖添加和管理流程
+3. **[监控系统规则](mdc:.cursor/rules/monitoring-system.mdc)** - 监控系统使用和开发
+4. **[编码规范规则](mdc:.cursor/rules/coding-standards.mdc)** - 代码风格和开发流程
+
+## 关键配置文件
+- [requirements.txt](mdc:requirements.txt) - Python依赖列表
+- [server_config.json](mdc:server_config.json) - 开发环境配置
+- [server_config.docker.json](mdc:server_config.docker.json) - Docker环境配置
+- [docker-compose.yml](mdc:docker-compose.yml) - 容器编排配置
+
+## 开发注意事项
+- ✅ 新依赖必须添加到requirements.txt
+- ✅ 遵循TDD开发流程
+- ✅ 监控系统集成必须完整
+- ✅ 代码修改前进行一致性检查
+- ✅ 错误处理必须包含截图功能
+
+## 测试和部署
+- 本地测试：使用[test/](mdc:test/)目录中的测试文件
+- Docker构建：`docker-compose up --build`
+- 监控验证：检查`/monitor`页面功能完整性
+
+## 支持的功能
+- Amazon多国站点爬取 (US, CA, UK, DE, FR, ES, IT, JP)
+- 反检测Chrome驱动
+- 代理IP轮换
+- 任务队列管理
+- 实时状态监控
+- 自动截图记录
+- 数据导出功能

@@ -1,0 +1,97 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+# 任务监控系统规则
+
+## 系统概述
+本项目集成了完整的RabbitMQ任务监控系统，可实时跟踪爬虫任务状态并提供截图证据。
+
+## 核心组件
+
+### 任务监控类
+[utils/task_monitor.py](mdc:utils/task_monitor.py) 包含`TaskMonitor`类：
+- Redis存储任务状态和截图
+- 7天数据自动过期
+- 截图优化和压缩
+- 任务生命周期追踪
+
+### RabbitMQ集成  
+[workers/rabbitmq_task_worker.py](mdc:workers/rabbitmq_task_worker.py) 集成监控功能：
+- 任务开始时自动记录状态
+- 关键步骤截图捕获
+- 错误时记录异常信息
+- 完成时更新最终状态
+
+### API端点
+[controller/task_monitor_fastapi.py](mdc:controller/task_monitor_fastapi.py) 提供REST API：
+- `GET /api/tasks/today` - 获取今日任务列表
+- `GET /api/tasks/{task_id}` - 获取单个任务详情
+- `GET /api/tasks/{task_id}/screenshots/{screenshot_name}` - 获取截图
+- `GET /api/tasks/stats` - 获取7天统计数据
+
+### Web监控界面
+通过 `/monitor` 端点访问：
+- 实时任务状态展示
+- 截图预览和查看
+- 按日期和状态筛选
+- 30秒自动刷新
+
+## 任务状态流程
+1. **开始** (`started`) - 任务从RabbitMQ队列接收
+2. **执行中** (`executing`) - 任务正在处理
+3. **完成** (`completed`) - 任务成功完成
+4. **失败** (`failed`) - 任务执行失败
+
+## 截图策略
+- **页面加载** - 初始页面截图
+- **错误发生** - 错误时状态截图  
+- **任务完成** - 最终结果截图
+- **关键步骤** - 重要操作截图
+
+## 配置要求
+
+### Redis配置
+确保Redis服务可用，默认连接：
+- Host: localhost
+- Port: 6379
+- DB: 0
+
+### RabbitMQ队列
+配置的队列名称：
+- `data_scraping_queue_backup`
+- `high_priority_scraping_queue_backup`
+
+## 服务集成规则
+
+### 服务方法修改
+所有爬虫服务方法需要：
+1. 接受`task_id`参数
+2. 在关键点调用截图
+3. 传递task_id给下层方法
+
+### 任务注册
+[service/task_registry.py](mdc:service/task_registry.py) 负责：
+- 为所有任务生成唯一task_id
+- 将task_id传递给具体服务
+- 确保监控数据完整性
+
+## 开发指南
+
+### 添加新的爬虫服务
+1. 修改服务方法签名添加`task_id`参数
+2. 在关键步骤调用`TaskMonitor.capture_screenshot()`
+3. 在task_registry中注册新服务
+4. 确保错误处理包含监控调用
+
+### 监控数据访问
+- 使用TaskMonitor类方法访问任务数据
+- 通过API端点获取格式化数据
+- Web界面提供用户友好的展示
+
+## 测试和调试
+- 通过`/monitor`页面验证监控功能
+- 检查Redis中的任务数据
+- 查看截图是否正确保存
+- 验证API端点返回正确数据

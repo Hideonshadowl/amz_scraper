@@ -1,0 +1,69 @@
+# Yuwen Scraper 专用依赖文件
+# 仅包含爬取功能所需的核心依赖
+
+# Web scraping core dependencies
+selenium==4.15.0
+webdriver-manager==4.0.1
+undetected-chromedriver==3.5.4
+beautifulsoup4==4.12.2
+lxml==4.9.3
+
+# HTTP and networking
+requests==2.31.0
+urllib3==2.0.7
+
+# Data processing
+pandas==2.1.3
+numpy==1.25.2
+
+# Database
+pymysql==1.1.0
+sqlalchemy==2.0.23
+
+# Message queue
+pika==1.3.2
+
+# Cache and storage
+redis==5.0.1
+
+# File and data handling
+openpyxl==3.1.2
+python-dotenv==1.0.0
+
+# Utilities
+python-dateutil==2.8.2
+pytz==2023.3
+Pillow==10.1.0
+
+# Logging and monitoring
+colorlog==6.8.0
+
+# Development and testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+
+# Optional: For enhanced stealth (if needed)
+# fake-useragent==1.4.0
+# user-agents==2.2.0
+
+# AWS (for HTML backup)
+boto3==1.34.0
+botocore==1.34.0
+
+# Async support
+aiohttp==3.9.1
+asyncio-throttle==1.0.2
+
+# JSON handling
+json-repair==0.7.0
+
+# Text processing
+jieba==0.42.1
+
+# System utilities
+psutil==5.9.6
+
+# FastAPI dependencies
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0 

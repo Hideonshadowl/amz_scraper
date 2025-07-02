@@ -1,0 +1,39 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+# Yuwen Scraper 项目结构规则
+
+## 核心架构
+这是一个基于FastAPI的Amazon爬虫监控系统，采用分层架构：
+
+### 主要目录结构
+- [app.py](mdc:app.py) - FastAPI应用主入口
+- [controller/](mdc:controller/) - API控制器层
+- [service/](mdc:service/) - 业务逻辑层
+- [workers/](mdc:workers/) - 后台任务处理器
+- [utils/](mdc:utils/) - 工具类和辅助函数
+- [test/](mdc:test/) - 测试文件
+
+### 关键配置文件
+- [server_config.json](mdc:server_config.json) - 服务器配置
+- [server_config.docker.json](mdc:server_config.docker.json) - Docker环境配置
+- [requirements.txt](mdc:requirements.txt) - Python依赖管理
+- [docker-compose.yml](mdc:docker-compose.yml) - Docker编排配置
+
+### 监控系统组件
+- [utils/task_monitor.py](mdc:utils/task_monitor.py) - 任务监控核心类
+- [controller/task_monitor_fastapi.py](mdc:controller/task_monitor_fastapi.py) - 监控API端点
+- [workers/rabbitmq_task_worker.py](mdc:workers/rabbitmq_task_worker.py) - RabbitMQ任务处理器
+
+### 服务层架构
+- [service/amazon_asin_service.py](mdc:service/amazon_asin_service.py) - Amazon ASIN爬取服务
+- [service/review_analysis/scrape_reviews_service.py](mdc:service/review_analysis/scrape_reviews_service.py) - 评论爬取服务
+- [service/task_registry.py](mdc:service/task_registry.py) - 任务注册服务
+
+## 数据流
+1. 任务通过RabbitMQ队列分发
+2. Workers处理任务并记录状态到Redis
+3. 监控系统展示任务状态和截图
+4. 所有数据通过FastAPI API暴露

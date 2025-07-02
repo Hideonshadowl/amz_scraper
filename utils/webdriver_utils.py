@@ -1,0 +1,777 @@
+"""
+WebDriver utilities for centralized Chrome browser management.
+
+This module provides common functionality for initializing Chrome WebDriver
+across different services, handling environment detection, configuration loading,
+and profile management.
+"""
+
+import os
+import json
+import asyncio
+import logging
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.chrome.service import Service as ChromeService
+from webdriver_manager.chrome import ChromeDriverManager
+from typing import Optional
+from selenium.webdriver.common.by import By
+from utils.throttle_utils import humanized_sleep
+
+# Attempt to import undetected-chromedriver (uc) for enhanced stealth.
+# If unavailable, the import will fail gracefully and standard Selenium will be used.
+try:
+    import undetected_chromedriver as uc  # type: ignore
+    _uc_available = True
+except ImportError:
+    _uc_available = False
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
+# Global configuration variables
+_config_cache = None
+_environment_cache = None
+
+# Standard library imports for native Chrome launching
+import subprocess
+import socket
+import time
+from pathlib import Path
+
+# Mapping from country code to Amazon domain for login page
+_AMAZON_LOGIN_DOMAINS = {
+    'US': 'www.amazon.com',
+    'UK': 'www.amazon.co.uk',
+    'DE': 'www.amazon.de',
+    'FR': 'www.amazon.fr',
+    'IT': 'www.amazon.it',
+    'ES': 'www.amazon.es',
+    'CA': 'www.amazon.ca',
+    'JP': 'www.amazon.co.jp',
+    'MX': 'www.amazon.com.mx',
+    'IN': 'www.amazon.in',
+}
+
+def detect_environment():
+    """
+    Detect if running in Docker container or locally.
+    
+    Returns:
+        str: 'docker' if running in container, 'local' otherwise
+    """
+    global _environment_cache
+    if _environment_cache is not None:
+        return _environment_cache
+    
+    # Check for Docker environment indicators
+    if os.path.exists('/.dockerenv'):
+        _environment_cache = 'docker'
+        return 'docker'
+    
+    if os.environ.get('DOCKER_CONTAINER') == 'true':
+        _environment_cache = 'docker'
+        return 'docker'
+    
+    # Check if running in container by looking at cgroup
+    try:
+        with open('/proc/1/cgroup', 'r') as f:
+            if 'docker' in f.read():
+                _environment_cache = 'docker'
+                return 'docker'
+    except:
+        pass
+    
+    _environment_cache = 'local'
+    return 'local'
+
+
+def load_webdriver_config():
+    """
+    Load WebDriver configuration from appropriate config file.
+    
+    Returns:
+        dict: Configuration dictionary with keys:
+            - browser_profile_path: Base path for Chrome profiles
+            - country_profiles: Dict mapping country codes to profile paths
+            - default_country: Default country code
+    """
+    global _config_cache
+    if _config_cache is not None:
+        return _config_cache
+    
+    # Choose config file based on environment
+    environment = detect_environment()
+    if environment == 'docker':
+        config_file_path = 'server_config.docker.json'
+        logger.info("Detected Docker environment, using server_config.docker.json")
+    else:
+        config_file_path = 'server_config.json'
+        logger.info("Detected local environment, using server_config.json")
+    
+    # Default configuration
+    config = {
+        'browser_profile_path': '',
+        'country_profiles': {},
+        'default_country': 'US'
+    }
+    
+    if os.path.exists(config_file_path):
+        try:
+            with open(config_file_path, 'r') as f:
+                data = json.load(f)
+                config['browser_profile_path'] = data.get('browser_profile_path', '')
+                config['country_profiles'] = data.get('country_profiles', {})
+                config['default_country'] = data.get('default_country', 'US')
+                logger.info(f"Loaded WebDriver configuration from '{config_file_path}'")
+        except json.JSONDecodeError:
+            logger.error(f"Error decoding JSON from '{config_file_path}'. Using default settings.")
+        except Exception as e:
+            logger.error(f"Error reading '{config_file_path}': {e}. Using default settings.")
+    else:
+        logger.warning(f"Config file '{config_file_path}' not found. Using default settings.")
+    
+    _config_cache = config
+    return config
+
+
+def create_chrome_options(country=None, headless=None):
+    """
+    Create Chrome options with appropriate settings for environment and country.
+    
+    Args:
+        country (str, optional): Country code for profile selection
+        headless (bool, optional): Override headless mode. If None, auto-detect based on environment
+    
+    Returns:
+        Options: Configured Chrome options
+    """
+    options = Options()
+    environment = detect_environment()
+    config = load_webdriver_config()
+    
+    # Determine headless mode
+    if headless is None:
+        headless = (environment == 'docker')
+    
+    # if headless:
+    #     options.add_argument('--headless')
+    
+    # Environment-specific options
+    if environment == 'docker':
+        options.add_argument('--no-sandbox')
+        options.add_argument('--disable-dev-shm-usage')
+        options.add_argument('--disable-gpu')
+        options.add_argument('--remote-debugging-port=9222')
+        options.add_argument('--display=:99')
+        logger.info("Added Docker-specific Chrome options")
+    else:
+        logger.info("Running in local environment - Chrome will be visible unless headless=True")
+    
+    # --- Stealth / anti-bot options ---
+    # Note: Some options may conflict with undetected-chromedriver, so we apply them conditionally
+    # 1. Remove the webdriver flag from blink features. This helps bypass basic fingerprinting checks
+    #    that rely on `navigator.webdriver` or Chromium automation flags.
+    options.add_argument('--disable-blink-features=AutomationControlled')
+    
+    # 2. Only add experimental options for regular Selenium (not undetected-chromedriver)
+    # These options can conflict with undetected-chromedriver's own stealth mechanisms
+    if not _uc_available or environment == 'docker':
+        # Exclude the "enable-automation" switch which Chrome adds when driven by Selenium.
+        options.add_experimental_option('excludeSwitches', ['enable-automation'])
+        # Disable the legacy AutomationExtension.
+        options.add_experimental_option('useAutomationExtension', False)
+    
+    # Apply country-specific Chrome profile if configured
+    if country:
+        country_upper = country.upper()
+        profile_dir_name = config['country_profiles'].get(country_upper)
+        
+        if config['browser_profile_path'] and profile_dir_name:
+            full_profile_path = os.path.join(config['browser_profile_path'], profile_dir_name)
+            if os.path.isdir(full_profile_path):
+                options.add_argument(f"user-data-dir={full_profile_path}")
+                logger.info(f"Using Chrome profile for {country_upper}: {full_profile_path}")
+            else:
+                logger.warning(f"Profile directory not found: {full_profile_path}")
+        elif config['browser_profile_path']:
+            logger.warning(f"No specific profile configured for country '{country_upper}'. Using default profile.")
+        else:
+            logger.info("No browser_profile_path configured. Using default Chrome profile.")
+    
+    # --- 代理支持 ---
+    # 集成代理IP配置
+    try:
+        from utils.proxy_utils import get_proxy_for_webdriver, add_proxy_to_chrome_options
+        proxy = get_proxy_for_webdriver(country)
+        if proxy:
+            options = add_proxy_to_chrome_options(options, proxy)
+            logger.info(f"代理配置已应用: {proxy.name} ({proxy.host}:{proxy.port})")
+            
+            # 禁用一些可能干扰代理的功能
+            options.add_argument("--disable-proxy-certificate-handler")
+            options.add_argument("--disable-background-networking")
+            options.add_argument("--ignore-certificate-errors")
+            options.add_argument("--ignore-ssl-errors")
+            options.add_argument("--ignore-certificate-errors-spki-list")
+            
+            # 重新添加代理设置（确保优先级）
+            proxy_args = proxy.to_chrome_proxy_args()
+            for arg in proxy_args:
+                # 移除可能的重复参数
+                filtered_args = [a for a in options.arguments if not a.startswith('--proxy-server=')]
+                options.arguments.clear()
+                options.arguments.extend(filtered_args)
+                options.add_argument(arg)
+                logger.info(f"已强制设置代理参数: {arg}")
+        else:
+            logger.info("未找到代理配置，使用直连模式")
+    except ImportError:
+        logger.debug("代理模块未安装，跳过代理配置")
+    except Exception as e:
+        logger.warning(f"配置代理时出错: {e}")
+    
+    return options
+
+
+def create_chrome_driver(country=None, headless=None):
+    """
+    Create a Chrome WebDriver instance with appropriate configuration.
+    
+    Args:
+        country (str, optional): Country code for profile selection
+        headless (bool, optional): Override headless mode. If None, auto-detect based on environment
+    
+    Returns:
+        webdriver.Chrome: Configured Chrome WebDriver instance, or None if initialization failed
+    """
+    environment = detect_environment()
+    options = create_chrome_options(country=country, headless=headless)
+    
+    config = load_webdriver_config()
+
+    try:
+        # ------------------------------------------------------------
+        # 1) Attempt native minimal-flag launch (non-Docker only)
+        # ------------------------------------------------------------
+
+        if environment != 'docker':
+            import os
+            user_data_dir = None
+            profile_dir = None
+
+            if country:
+                country_upper = country.upper()
+                profile_dir_name = config['country_profiles'].get(country_upper)
+                if config['browser_profile_path'] and profile_dir_name:
+                    user_data_dir = os.path.join(config['browser_profile_path'], profile_dir_name)
+
+            # Launch Chrome with minimal flags
+            try:
+                # 提取代理相关参数传递给native Chrome
+                proxy_args = [arg for arg in options.arguments if arg.startswith('--proxy-server=')]
+                if proxy_args:
+                    logger.info(f"Native Chrome将使用代理参数: {proxy_args}")
+                
+                native_proc, debug_port = _launch_native_chrome(user_data_dir=user_data_dir, extra_args=proxy_args)
+
+                native_opts = Options()
+                native_opts.debugger_address = f"127.0.0.1:{debug_port}"
+
+                chrome_driver_path = ChromeDriverManager().install()
+                service = ChromeService(executable_path=chrome_driver_path)
+
+                driver = webdriver.Chrome(service=service, options=native_opts)
+
+                # Attach process handle for cleanup
+                driver._native_proc = native_proc  # type: ignore[attr-defined]
+
+                logger.info("WebDriver attached to existing native Chrome (port %s)", debug_port)
+
+                # Apply stealth tweaks
+                _apply_stealth_settings(
+                    driver,
+                    user_agent=(
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+                    ),
+                )
+
+                # --- Optional Amazon auto-login ---
+                try:
+                    # default_country from config or provided country param
+                    login_country = country or config.get('default_country', 'US')
+                    ensure_amazon_logged_in(driver, login_country)
+                except Exception as login_err:
+                    logger.warning("Auto-login stage encountered error: %s", login_err)
+
+                return driver
+
+            except Exception as native_err:  # pylint: disable=broad-except
+                logger.warning("Native Chrome attach failed: %s. Falling back to automation launch.", native_err)
+
+        # ------------------------------------------------------------
+        # 2) Automation fallback (uc >> Selenium)
+        # ------------------------------------------------------------
+
+        if environment != 'docker' and _uc_available:
+            # Preferred: use undetected-chromedriver for local stealth.
+            # Use configured browser profile path to avoid conflicts with user's regular Chrome
+            
+            # 检查是否有代理配置，如果有，强制使用vanilla Chrome以确保代理正确工作
+            has_proxy = any(arg.startswith('--proxy-server=') for arg in options.arguments)
+            if has_proxy:
+                logger.warning("检测到代理配置，强制使用vanilla Chrome而非undetected-chromedriver以确保代理正确工作")
+                # 跳过 undetected-chromedriver，直接使用vanilla Chrome
+            else:
+                # Check if user-data-dir is already set in options
+                user_data_arg_found = False
+                for arg in options.arguments:
+                    if arg.startswith('--user-data-dir='):
+                        user_data_arg_found = True
+                        logger.info(f"Using configured user data directory from options: {arg}")
+                        break
+                
+                # If no user-data-dir is set, use the configured browser profile path as fallback
+                if not user_data_arg_found:
+                    # Use the base browser_profile_path from config as fallback
+                    fallback_profile_path = config.get('browser_profile_path', '')
+                    if fallback_profile_path:
+                        # Create a unique subdirectory for undetected-chromedriver
+                        import os
+                        uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
+                        os.makedirs(uc_profile_path, exist_ok=True)
+                        options.add_argument(f'--user-data-dir={uc_profile_path}')
+                        logger.info(f"Using configured browser profile for undetected-chromedriver: {uc_profile_path}")
+                    else:
+                        # Fallback to temporary directory if no config found
+                        import tempfile
+                        temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
+                        options.add_argument(f'--user-data-dir={temp_user_data_dir}')
+                        logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
+                        # Store temp directory for cleanup
+                        driver._temp_user_data_dir = temp_user_data_dir
+                
+                driver = uc.Chrome(options=options, headless=headless)
+                logger.info("WebDriver initialized successfully using undetected-chromedriver")
+                return driver
+        else:
+            if environment == 'docker':
+                # In Docker, use the system chromium/chrome
+                service = ChromeService()
+                driver = webdriver.Chrome(service=service, options=options)
+                logger.info("WebDriver initialized successfully in Docker environment")
+            else:
+                # Local fallback: vanilla Selenium ChromeDriver
+                try:
+                    chrome_driver_path = ChromeDriverManager().install()
+                    service = ChromeService(executable_path=chrome_driver_path)
+                    driver = webdriver.Chrome(service=service, options=options)
+                    logger.info(
+                        "WebDriver initialized successfully in local environment with driver: %s",
+                        chrome_driver_path,
+                    )
+                except Exception as wd_manager_error:
+                    logger.error("ChromeDriverManager failed: %s", wd_manager_error)
+                    # Final fallback
+                    service = ChromeService()
+                    driver = webdriver.Chrome(service=service, options=options)
+                    logger.info("WebDriver initialized successfully (fallback)")
+        
+        # Apply additional JS / CDP stealth tweaks even if uc is used
+        _apply_stealth_settings(
+            driver,
+            user_agent=(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+            ),
+        )
+        
+        # --- Optional Amazon auto-login ---
+        try:
+            # default_country from config or provided country param
+            login_country = country or config.get('default_country', 'US')
+            ensure_amazon_logged_in(driver, login_country)
+        except Exception as e:
+            logger.warning("ensure_amazon_logged_in failed: %s", e)
+        
+        return driver
+    
+    except Exception as e:
+        logger.error(f"Failed to initialize WebDriver: {e}", exc_info=True)
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Deprecated / Compatibility: async wrapper removed per single-thread requirement
+# ---------------------------------------------------------------------------
+
+async def create_chrome_driver_async(*args, **kwargs):
+    """[DEPRECATED] Async driver creation is disabled.
+
+    This thin wrapper exists only for backward compatibility with legacy
+    `await create_chrome_driver_async(...)` call sites.  It logs a warning and
+    immediately delegates to the synchronous :func:`create_chrome_driver` so
+    that the whole scraping flow remains **single-threaded / single-profile**.
+    """
+    logger.warning("create_chrome_driver_async is deprecated – falling back to synchronous create_chrome_driver().")
+    # Simply call the sync version to ensure a single browser instance.
+    return create_chrome_driver(*args, **kwargs)
+
+
+def get_country_domains():
+    """
+    Get the mapping of country codes to Amazon domains.
+    
+    Returns:
+        dict: Mapping of country codes to Amazon domain names
+    """
+    return {
+        'US': 'www.amazon.com',
+        'UK': 'www.amazon.co.uk',
+        'DE': 'www.amazon.de',
+        'FR': 'www.amazon.fr',
+        'IT': 'www.amazon.it',
+        'ES': 'www.amazon.es'
+    }
+
+
+def validate_country(country):
+    """
+    Validate and normalize country code.
+    
+    Args:
+        country (str): Country code to validate
+    
+    Returns:
+        str: Normalized country code, or default country if invalid
+    """
+    config = load_webdriver_config()
+    country_domains = get_country_domains()
+    
+    if country and country.upper() in country_domains:
+        return country.upper()
+    else:
+        logger.warning(f"Unsupported country: {country}. Using default: {config['default_country']}")
+        return config['default_country']
+
+
+# Convenience functions for backward compatibility
+def get_browser_profile_path():
+    """Get the browser profile path from configuration."""
+    config = load_webdriver_config()
+    return config['browser_profile_path']
+
+
+def get_country_profiles():
+    """Get the country profiles mapping from configuration."""
+    config = load_webdriver_config()
+    return config['country_profiles']
+
+
+def get_default_country():
+    """Get the default country from configuration."""
+    config = load_webdriver_config()
+    return config['default_country']
+
+
+def cleanup_webdriver(driver):
+    """
+    Safely cleanup a WebDriver instance.
+    
+    Args:
+        driver: WebDriver instance to cleanup
+    """
+    if driver:
+        try:
+            # Close all windows
+            driver.quit()
+
+            # If we launched a native Chrome process, terminate it explicitly
+            native_proc = getattr(driver, "_native_proc", None)
+            if native_proc and native_proc.poll() is None:
+                native_proc.terminate()
+                logger.info("Native Chrome process terminated")
+
+            # Clean up temporary user data directory if it exists
+            temp_user_data_dir = getattr(driver, "_temp_user_data_dir", None)
+            if temp_user_data_dir and os.path.exists(temp_user_data_dir):
+                try:
+                    import shutil
+                    shutil.rmtree(temp_user_data_dir)
+                    logger.info(f"Cleaned up temporary user data directory: {temp_user_data_dir}")
+                except Exception as cleanup_error:
+                    logger.warning(f"Failed to cleanup temporary directory {temp_user_data_dir}: {cleanup_error}")
+
+            logger.info("WebDriver cleaned up successfully")
+        except Exception as e:
+            logger.warning(f"Error during WebDriver cleanup: {e}")
+            try:
+                # Force kill if quit() doesn't work
+                if hasattr(driver, 'service') and hasattr(driver.service, 'process'):
+                    if driver.service.process:
+                        driver.service.process.terminate()
+                        logger.info("WebDriver service process terminated")
+            except Exception as cleanup_error:
+                logger.error(f"Failed to force cleanup WebDriver: {cleanup_error}")
+
+
+def kill_existing_chrome_processes():
+    """
+    Kill any existing ChromeDriver processes that might be hanging.
+    This is useful for cleanup before starting new WebDriver instances.
+    Note: This only kills ChromeDriver processes, not regular Chrome browsers.
+    """
+    import subprocess
+    import platform
+    
+    try:
+        system = platform.system().lower()
+        
+        if system == 'darwin':  # macOS
+            # Only kill ChromeDriver processes, not regular Chrome browsers
+            result = subprocess.run(['pkill', '-f', 'chromedriver'], capture_output=True)
+            if result.returncode == 0:
+                logger.info("Killed existing ChromeDriver processes on macOS")
+            else:
+                logger.info("No ChromeDriver processes found to kill on macOS")
+        elif system == 'linux':
+            # Only kill ChromeDriver processes
+            result = subprocess.run(['pkill', '-f', 'chromedriver'], capture_output=True)
+            if result.returncode == 0:
+                logger.info("Killed existing ChromeDriver processes on Linux")
+            else:
+                logger.info("No ChromeDriver processes found to kill on Linux")
+        elif system == 'windows':
+            # Only kill ChromeDriver processes
+            result = subprocess.run(['taskkill', '/F', '/IM', 'chromedriver.exe'], capture_output=True)
+            if result.returncode == 0:
+                logger.info("Killed existing ChromeDriver processes on Windows")
+            else:
+                logger.info("No ChromeDriver processes found to kill on Windows")
+            
+    except Exception as e:
+        logger.warning(f"Could not kill existing ChromeDriver processes: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Stealth helpers
+# ---------------------------------------------------------------------------
+
+
+def _apply_stealth_settings(driver, user_agent: Optional[str] = None, extra_headers: Optional[dict] = None):
+    """Apply common anti-bot / stealth settings to the given WebDriver instance.
+
+    This performs three key actions:
+    1. Overrides the `navigator.webdriver` property to `undefined`.
+    2. Optionally overrides the User-Agent string and platform via Chrome DevTools Protocol.
+    3. Optionally sets extra HTTP headers (e.g., sec-ch-ua, accept-language) via CDP.
+
+    Args:
+        driver: The Selenium ``webdriver.Chrome`` instance.
+        user_agent: Optional custom user-agent string to present to the target site.
+        extra_headers: Optional mapping of additional HTTP headers to inject on every request.
+    """
+
+    try:
+        # 1. Hide Selenium by removing navigator.webdriver
+        driver.execute_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})"
+        )
+
+        # 2. Override UA if requested
+        if user_agent:
+            driver.execute_cdp_cmd(
+                "Network.setUserAgentOverride",
+                {
+                    "userAgent": user_agent,
+                    # Most basic fingerprinting checks also inspect platform.
+                    # macOS is used here as a sensible default and can be changed by caller.
+                    "platform": "macOS",
+                },
+            )
+            # Network domain must be enabled before manipulating headers.
+            driver.execute_cdp_cmd("Network.enable", {})
+
+        # 3. Extra HTTP headers
+        if extra_headers:
+            # Ensure Network domain is enabled.
+            driver.execute_cdp_cmd("Network.enable", {})
+            driver.execute_cdp_cmd("Network.setExtraHTTPHeaders", {"headers": extra_headers})
+
+    except Exception as e:  # pylint: disable=broad-except
+        # These operations are best-effort; failure should not crash workflow.
+        logger.warning(f"Failed to apply stealth settings: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Native Chrome helpers
+# ---------------------------------------------------------------------------
+
+
+def _find_chrome_executable() -> Optional[str]:
+    """Best-effort discovery of the Chrome/Chromium executable on common platforms."""
+    potential_paths = [
+        # macOS default
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        # macOS ARM (same path normally)
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        # Linux typical locations
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/chromium",
+        # Windows (handled via where in future)
+    ]
+
+    for p in potential_paths:
+        if Path(p).exists():
+            return p
+
+    # Fallback: rely on shutil.which
+    import shutil
+
+    for bin_name in ["google-chrome", "chromium-browser", "chromium", "chrome"]:
+        chrome_bin = shutil.which(bin_name)
+        if chrome_bin:
+            return chrome_bin
+    return None
+
+
+def _get_free_port() -> int:
+    """Get an available localhost TCP port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("", 0))
+        return s.getsockname()[1]
+
+
+def _launch_native_chrome(user_data_dir: Optional[str] = None, profile_dir: Optional[str] = None, extra_args: Optional[list] = None) -> tuple[subprocess.Popen, int]:
+    """Launch a *regular* Chrome process with minimal flags and remote-debugging enabled.
+
+    Returns (process, remote_debugging_port).
+    Raises RuntimeError if Chrome binary not found or launch failed.
+    """
+
+    chrome_exec = _find_chrome_executable()
+    if not chrome_exec:
+        raise RuntimeError("Chrome executable not found on this system; cannot launch native browser.")
+
+    port = _get_free_port()
+
+    cmd = [
+        chrome_exec,
+        f"--remote-debugging-port={port}",
+    ]
+
+    # Maintain user profile so that login cookies persist
+    if user_data_dir:
+        cmd.append(f"--user-data-dir={user_data_dir}")
+    if profile_dir:
+        cmd.append(f"--profile-directory={profile_dir}")
+    
+    # Add extra arguments (like proxy settings)
+    if extra_args:
+        cmd.extend(extra_args)
+
+    # Keep command line minimal like real user launch
+    cmd.extend(["--flag-switches-begin", "--flag-switches-end"])
+
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+
+    # Wait until DevTools endpoint becomes available (max 10 secs)
+    deadline = time.time() + 30
+    import urllib.request
+
+    endpoint = f"http://127.0.0.1:{port}/json/version"
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(endpoint, timeout=1):
+                break
+        except Exception:
+            time.sleep(0.25)
+    else:
+        proc.kill()
+        raise RuntimeError("Timed out waiting for Chrome DevTools endpoint to become available")
+
+    return proc, port
+
+
+def _get_login_credentials():
+    """Return (email, password) from env vars or default hard-coded values."""
+    email = os.getenv('AMAZON_EMAIL', 'victor.cogent@gmail.com')
+    password = os.getenv('AMAZON_PASSWORD', 'AAaa!!22')
+    return email, password
+
+
+def _is_signed_in(driver):
+    """Heuristically determine if the current browser session is already signed in."""
+    try:
+        # The nav account element shows 'Hello, Sign in' when NOT logged
+        account_span = driver.find_element(By.ID, 'nav-link-accountList-nav-line-1')
+        text = account_span.text.strip().lower()
+        if 'sign in' in text or 'signin' in text or 'hello' in text and 'sign in' in text:
+            return False
+        return True
+    except Exception:
+        # Fallback to URL check
+        return not ('/ap/signin' in driver.current_url)
+
+
+def _amazon_login(driver, country='US'):
+    """Attempt to log in to Amazon using stored credentials.
+    Returns True on (assumed) success, False otherwise.
+    """
+    email, password = _get_login_credentials()
+    domain = _AMAZON_LOGIN_DOMAINS.get(country.upper(), 'www.amazon.com')
+    login_url = f"https://{domain}/ap/signin"
+
+    try:
+        driver.get(login_url)
+        humanized_sleep(base=2)
+
+        # Step 1: Enter email
+        email_input = driver.find_element(By.ID, 'ap_email')
+        email_input.clear()
+        email_input.send_keys(email)
+        continue_btn = driver.find_element(By.ID, 'continue')
+        continue_btn.click()
+        humanized_sleep(base=1.5)
+
+        # Step 2: Enter password
+        password_input = driver.find_element(By.ID, 'ap_password')
+        password_input.clear()
+        password_input.send_keys(password)
+        sign_in_btn = driver.find_element(By.ID, 'signInSubmit')
+        sign_in_btn.click()
+        humanized_sleep(base=3)
+
+        # Skip 2FA or other optional screens if they appear
+        # We simply continue if not present
+        return _is_signed_in(driver)
+    except Exception as e:
+        logger.warning("Amazon login attempt failed: %s", e)
+        return False
+
+
+def ensure_amazon_logged_in(driver, country='US'):
+    """Ensure the driver has an authenticated Amazon session.
+    This is safe to call multiple times.
+    """
+    try:
+        # 1) Navigate to country-specific Amazon homepage
+        domain = _AMAZON_LOGIN_DOMAINS.get(country.upper(), 'www.amazon.com')
+        homepage = f"https://{domain}/"
+        try:
+            driver.get(homepage)
+            humanized_sleep(base=2)
+        except Exception as nav_err:
+            logger.debug("Could not navigate to Amazon homepage %s: %s", homepage, nav_err)
+
+        # 2) Determine whether already signed in
+        if _is_signed_in(driver):
+            return True
+
+        # 3) Perform login flow if needed
+        return _amazon_login(driver, country)
+    except Exception as e:
+        logger.warning("ensure_amazon_logged_in failed: %s", e)
+        return False 

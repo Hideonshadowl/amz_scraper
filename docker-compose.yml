@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  scraper-app:
+    build: .
+    container_name: aigc-scraper-app
+    ports:
+      - "5001:5000"
+    volumes:
+      - ./logs:/app/logs
+      - ./backup:/app/backup
+      - ./server_config.docker.json:/app/server_config.json:ro
+      - ./aws_config.json:/app/aws_config.json:ro
+      - chrome-data:/app/chrome-data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DISPLAY=:99
+    networks:
+      - scraper-network
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    container_name: scraper-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - scraper-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  worker:
+    build: .
+    container_name: aigc-scraper-worker
+    depends_on:
+      - redis
+    volumes:
+      - ./logs:/app/logs
+      - ./backup:/app/backup
+      - ./server_config.docker.json:/app/server_config.json:ro
+      - chrome-data:/app/chrome-data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DISPLAY=:99
+      - PYTHONPATH=/app
+    networks:
+      - scraper-network
+    restart: unless-stopped
+    working_dir: /app
+    command: ["python", "workers/rabbitmq_task_worker.py"]
+
+volumes:
+  redis-data:
+  chrome-data:
+
+networks:
+  scraper-network:
+    driver: bridge 

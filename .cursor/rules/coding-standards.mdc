@@ -1,0 +1,135 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+# Yuwen Scraper 编码规范
+
+## TDD开发流程
+**始终遵循：先写测试，再写代码，然后运行测试并优化代码直到测试通过**
+
+## 全局理解原则
+🧠 **修改代码前必须全面了解项目结构**
+- 扫描完整项目目录树
+- 理解每个文件的职责
+- 识别模块层次和依赖关系
+- 分析跨文件逻辑流程
+
+## 系统性修改规范
+🚫 **永远不要孤立地修改代码**
+- 考虑依赖模块的副作用
+- 维护上下游数据流完整性
+- 检查现有逻辑是否已解决部分问题
+
+## 代码架构原则
+
+### SOLID原则遵循
+- **单一职责** - 每个类/函数只有一个职责
+- **开闭原则** - 对扩展开放，对修改封闭
+- **里氏替换** - 子类可以替换基类
+- **接口隔离** - 使用多个专用接口
+- **依赖倒置** - 依赖抽象而非具体实现
+
+### 设计模式应用
+- **工厂模式** - 对象创建
+- **适配器模式** - 接口适配
+- **策略模式** - 算法选择
+
+## 配置管理
+❌ **禁止硬编码参数**
+- 所有配置使用[server_config.json](mdc:server_config.json)
+- 环境特定配置使用[server_config.docker.json](mdc:server_config.docker.json)
+- 敏感信息使用环境变量
+
+## 测试要求
+✅ **所有新功能/修改必须有测试**
+- 参考[test/](mdc:test/)目录现有测试
+- 使用pytest框架
+- 异步测试使用pytest-asyncio
+
+## 错误处理规范
+🛡️ **优雅处理错误输入**
+- 使用json-repair处理格式错误的JSON
+- 验证所有输入参数
+- 提供有意义的错误信息
+- 记录详细的错误上下文
+
+## 文档要求
+📝 **函数/类必须包含文档**
+- 说明功能目的
+- 描述与其他组件的交互
+- 参数和返回值说明
+- 使用示例
+
+## 一致性检查清单
+🔄 **代码修改前必须执行一致性验证**
+
+### 搜索相关文件
+- 配置文件（.env, config.ts, settings.json）
+- 确保修改的名称、路径、常量在整个项目中一致更新
+
+### 全局搜索
+- 使用全局搜索工具定位目标标识符的所有引用
+- 验证每个使用点是否需要更新
+
+### 重命名操作特别注意
+- 变量名、配置键、函数名、接口名修改时
+- 更新所有调用点、导入/导出语句、文档注释
+- 保持上下游完整性
+
+### 更新项目结构映射
+- 代码修改后更新项目结构映射
+- 反映模块职责或逻辑归属的变化
+
+## Python代码风格
+
+### 命名规范
+- 类名：PascalCase (如：TaskMonitor)
+- 函数名：snake_case (如：capture_screenshot)
+- 常量：UPPER_SNAKE_CASE (如：MAX_RETRY_COUNT)
+- 私有方法：_method_name
+
+### 导入规范
+```python
+# 标准库
+import json
+import logging
+from datetime import datetime
+
+# 第三方库
+import redis
+from fastapi import FastAPI
+
+# 本地模块
+from utils.task_monitor import TaskMonitor
+from service.amazon_asin_service import scrape_asin
+```
+
+### 异常处理
+```python
+try:
+    result = risky_operation()
+except SpecificException as e:
+    logger.error(f"Operation failed: {e}")
+    # 具体的错误处理逻辑
+    return None
+```
+
+## 项目特定规范
+
+### 任务监控集成
+- 所有爬虫服务必须接受task_id参数
+- 关键步骤必须调用截图功能
+- 错误处理包含监控状态更新
+
+### Redis键命名
+- 任务状态：`task:{task_id}:status`
+- 截图：`task:{task_id}:screenshot:{name}`
+- 统计：`stats:{date}`
+
+### 日志记录
+- 使用colorlog进行彩色日志输出
+- 包含足够的上下文信息
+- 错误日志包含堆栈跟踪
+
+⚠️ **跳过一致性检查可能导致运行时错误或配置错误，特别是在大型代码库中**

@@ -1,0 +1,67 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+# 依赖管理规则
+
+## 核心原则
+**任何新增的Python依赖都必须添加到[requirements.txt](mdc:requirements.txt)中，并自动安装**
+
+## 依赖添加流程
+1. 在[requirements.txt](mdc:requirements.txt)中添加新依赖
+2. 立即运行安装命令：`pip install -r requirements.txt`
+3. 验证依赖是否正确安装
+
+## 依赖分类
+当前项目依赖按功能分类：
+
+### 爬虫核心依赖
+- `selenium` - 浏览器自动化
+- `webdriver-manager` - 浏览器驱动管理
+- `undetected-chromedriver` - 反检测Chrome驱动
+- `beautifulsoup4` - HTML解析
+- `lxml` - XML/HTML解析器
+
+### 网络和HTTP
+- `requests` - HTTP客户端
+- `urllib3` - HTTP库
+- `aiohttp` - 异步HTTP客户端
+
+### 数据处理
+- `pandas` - 数据分析
+- `numpy` - 数值计算
+- `openpyxl` - Excel文件处理
+
+### 存储和消息队列
+- `pymysql` - MySQL数据库
+- `sqlalchemy` - ORM框架
+- `pika` - RabbitMQ客户端
+- `redis` - Redis缓存客户端
+
+### Web框架
+- `fastapi` - Web API框架
+- `uvicorn` - ASGI服务器
+- `pydantic` - 数据验证
+
+### 系统工具
+- `colorlog` - 彩色日志
+- `python-dotenv` - 环境变量管理
+- `psutil` - 系统监控
+
+## 虚拟环境管理
+- 使用项目根目录的`venv/`虚拟环境
+- 激活环境：`source venv/bin/activate`
+- 确保所有依赖在虚拟环境中安装
+
+## 版本控制
+- 所有依赖都锁定具体版本号
+- 避免使用`>=`或`~`等范围版本
+- 确保环境一致性
+
+## 新依赖检查清单
+- [ ] 添加到[requirements.txt](mdc:requirements.txt)
+- [ ] 运行`pip install -r requirements.txt`
+- [ ] 验证功能正常
+- [ ] 测试Docker构建正常
+- [ ] 提交代码时包含requirements.txt更新

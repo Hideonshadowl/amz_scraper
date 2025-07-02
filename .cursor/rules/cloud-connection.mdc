@@ -1,0 +1,42 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# Cloud Connection Rule
+
+## Server Details
+- **IP Address**: 47.85.89.188
+- **User**: root
+- **Private Key**: /Users/victor/Documents/Work/WorkSpace/AWS/credential/aliyun/scraping.pem
+
+## SSH Connection
+To connect to the cloud server, use the following SSH command:
+
+```bash
+ssh -i /Users/victor/Documents/Work/WorkSpace/AWS/credential/aliyun/scraping.pem root@47.85.89.188
+```
+
+## Usage Guidelines
+1. **Security**: Always use the private key for authentication
+2. **File Transfer**: Use SCP or RSYNC for secure file transfers
+3. **Port Forwarding**: Set up port forwarding if needed for web services
+4. **Backup**: Ensure regular backups of important data on the server
+
+## Common Commands
+- **Copy files to server**: `scp -i /Users/victor/Documents/Work/WorkSpace/AWS/credential/aliyun/scraping.pem local_file root@47.85.89.188:/remote/path/`
+- **Copy files from server**: `scp -i /Users/victor/Documents/Work/WorkSpace/AWS/credential/aliyun/scraping.pem root@47.85.89.188:/remote/path/file local_path/`
+- **Port forwarding**: `ssh -i /Users/victor/Documents/Work/WorkSpace/AWS/credential/aliyun/scraping.pem -L local_port:localhost:remote_port root@47.85.89.188`
+
+## Project Deployment
+When deploying the yuwen-scrawler project to this server:
+1. Ensure all dependencies are installed
+2. Configure [server_config.json](mdc:server_config.json) for production environment
+3. Set up proper firewall rules for required ports
+4. Configure systemd services for auto-startup
+5. Set up proper logging and monitoring
+
+## Related Files
+- Main application: [app.py](mdc:app.py)
+- Docker configuration: [docker-compose.yml](mdc:docker-compose.yml)
+- Setup script: [setup.sh](mdc:setup.sh)

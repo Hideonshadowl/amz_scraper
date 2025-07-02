@@ -1,0 +1,121 @@
+{
+  "SERVER_ROLES": ["SCRAPE_SERVER", "LISTING_SCRAPE_SERVER", "REVIEW_SUMMARY_SERVER"],
+  "browser_profile_path": "/app/chrome-data",
+  "default_country": "US",
+  "country_profiles": {
+    "US": "/app/chrome-data/us",
+    "UK": "/app/chrome-data/uk",
+    "DE": "/app/chrome-data/de",
+    "FR": "/app/chrome-data/fr",
+    "IT": "/app/chrome-data/it",
+    "ES": "/app/chrome-data/es"
+  },
+  
+  "_comment_proxy_config": "=== 代理IP配置模块 ===",
+  "proxy_config": {
+    "_comment_strategy": "代理使用策略: none(不使用), fixed(固定代理), random(随机选择), round_robin(轮询), country_based(基于国家)",
+    "strategy": "random",
+    
+    "_comment_health_check": "代理健康检查配置",
+    "health_check": {
+      "enabled": true,
+      "interval_minutes": 30,
+      "timeout_seconds": 10,
+      "retry_count": 3
+    },
+    
+    "_comment_proxies": "代理服务器列表",
+    "proxies": [
+      {
+        "_comment": "HTTP代理示例",
+        "name": "http_proxy_1",
+        "type": "http",
+        "host": "proxy.example.com",
+        "port": 8080,
+        "username": "your_username",
+        "password": "your_password",
+        "country": "US",
+        "active": true
+      },
+      {
+        "_comment": "SOCKS5代理示例",
+        "name": "socks5_proxy_1", 
+        "type": "socks5",
+        "host": "socks.example.com",
+        "port": 1080,
+        "username": null,
+        "password": null,
+        "country": "UK",
+        "active": true
+      },
+      {
+        "_comment": "vmess代理示例 - 使用您提供的链接格式",
+        "name": "vmess_us_proxy",
+        "type": "vmess",
+        "url": "vmess://ewogICJ2IjogIjIiLAogICJwcyI6ICJ3dWxhYmluZ191czI0MDYuenlmLm1vbnN0ZXIiLAogICJhZGQiOiAidXMyNDA2Lnp5Zi5tb25zdGVyIiwKICAicG9ydCI6ICI0NDMiLAogICJpZCI6ICJiNDNiMjM0Ni1kZTI3LTQ1NmEtOWZhZC0wZTEyODBlMDZiMDMiLAogICJhaWQiOiAiMCIsCiAgIm5ldCI6ICJ3cyIsCiAgInR5cGUiOiAibm9uZSIsCiAgImhvc3QiOiAidXMyNDA2Lnp5Zi5tb25zdGVyIiwKICAicGF0aCI6ICIvNDQ3Yzg5ZDU5YjIvIiwKICAidGxzIjogInRscyIKfQo=",
+        "country": "US",
+        "active": false,
+        "_note": "vmess代理需要先启动v2ray客户端转为本地HTTP/SOCKS代理才能使用"
+      },
+      {
+        "_comment": "转换后的vmess本地代理（v2ray客户端启动后）",
+        "name": "vmess_local_converted",
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 10808,
+        "username": null,
+        "password": null,
+        "country": "US",
+        "active": false,
+        "_note": "这是vmess通过v2ray客户端转换后的本地SOCKS5代理"
+      }
+    ],
+    
+    "_comment_country_mapping": "国家特定代理映射（当strategy为country_based时使用）",
+    "country_mapping": {
+      "US": ["http_proxy_1", "vmess_local_converted"],
+      "UK": ["socks5_proxy_1"],
+      "DE": ["http_proxy_1"],
+      "FR": ["http_proxy_1"],
+      "IT": ["http_proxy_1"],
+      "ES": ["http_proxy_1"]
+    }
+  },
+  
+  "html_backup": {
+    "enabled": true,
+    "local_backup_path": "/app/backup",
+    "remove_scripts_and_styles": true,
+    "compress_and_upload_interval_days": 1,
+    "categories": {
+      "asin": "asin",
+      "search": "search", 
+      "bsr": "bsr"
+    }
+  },
+  "aws_s3": {
+    "enabled": true,
+    "bucket_name": "html-archive-backup",
+    "region": "us-east-2",
+    "access_key_id": "<your_access_key_id>",
+    "secret_access_key": "<your_secret_access_key>",
+    "storage_class": "DEEP_ARCHIVE",
+    "backup_prefix": "html-backups/"
+  },
+  "rabbitmq": {
+    "host": "your-rabbitmq-host",
+    "port": 5672,
+    "username": "your-rabbitmq-username",
+    "password": "your-rabbitmq-password",
+    "vhost": "scraping",
+    "queue_name": "data_scraping_queue",
+    "high_priority_queue_name": "high_priority_scraping_queue",
+    "ssl_port": 5671,
+    "use_ssl": false
+  },
+  "worker_heartbeat": {
+    "master_server_url": "http://aigc-scraper-app:5000",
+    "heartbeat_interval": 60,
+    "worker_timeout": 180
+  }
+} 
