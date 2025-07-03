@@ -111,6 +111,28 @@ async def get_system_status():
         logger.error(f"Error getting system status: {e}")
         return {"status": "error", "message": str(e)}
 
+@app.post("/api/scraping/callback")
+async def handle_scraping_callback(request: Request):
+    """Handle callbacks from RabbitMQ scraping tasks."""
+    try:
+        callback_data = await request.json()
+        logger.info(f"Received scraping callback: {callback_data}")
+        
+        # Import here to avoid circular imports
+        from workers.review_task_worker import handle_scraping_callback
+        
+        # Process the callback
+        result = handle_scraping_callback(callback_data)
+        
+        if result:
+            return {"status": "success", "message": "Callback processed successfully"}
+        else:
+            return {"status": "error", "message": "Failed to process callback"}
+            
+    except Exception as e:
+        logger.error(f"Error processing scraping callback: {e}", exc_info=True)
+        return {"status": "error", "message": str(e)}
+
 @app.get("/status/health")
 async def health_check():
     """Health check endpoint."""

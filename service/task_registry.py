@@ -100,12 +100,14 @@ class TaskRegistry:
                 logger.info(f"Scraping reviews for {len(country_asins)} ASINs in country: {country}")
                 try:
                     # Call scrape_reviews_only with batch of ASINs for this country
+                    task_id = kwargs.get('task_id')
                     result = scrape_reviews_only(
                         asins=country_asins,
                         keywords=keywords,
                         product_category=product_category,
                         max_count=max_count,
-                        country=country
+                        country=country,
+                        task_id=task_id
                     )
                     
                     # Process results for each ASIN in this country

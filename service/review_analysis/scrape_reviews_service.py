@@ -198,11 +198,11 @@ def scrape(asins: list, keywords: list, product_category: str, max_count: int, c
     
     try:
         scrape_asin_info(driver, asins, product_category, country)
-        scrape_reviews(driver, asins, keywords, product_category, max_count, country)
+        scrape_reviews(driver, asins, keywords, product_category, max_count, country, task_id=None)
     finally:
         cleanup_webdriver(driver)
 
-def scrape_reviews_only(asins: list, keywords: list, product_category: str, max_count: int, country: str = None):
+def scrape_reviews_only(asins: list, keywords: list, product_category: str, max_count: int, country: str = None, task_id: str = None):
     # Validate and normalize country
     country = validate_country(country or default_country)
     
@@ -213,7 +213,7 @@ def scrape_reviews_only(asins: list, keywords: list, product_category: str, max_
         return
 
     try:
-        scrape_reviews(driver, asins, keywords, product_category, max_count, country)
+        scrape_reviews(driver, asins, keywords, product_category, max_count, country, task_id)
     except Exception as e:
         logger.error(f"Error occurred during review scraping: {e}", exc_info=True)
         raise
@@ -385,7 +385,7 @@ def extract_product_details(driver):
     return product_details
 
 
-def scrape_reviews(driver, asins: list, keywords: list, product_category: str, max_count: int, country: str = 'US'):
+def scrape_reviews(driver, asins: list, keywords: list, product_category: str, max_count: int, country: str = 'US', task_id: str = None):
     existing_reviews = load_existing_reviews(product_category)
     review_stat = {}
 
@@ -433,12 +433,19 @@ def scrape_reviews(driver, asins: list, keywords: list, product_category: str, m
                                 )
 
                             driver.get(url)
+                            
+                            # Take initial screenshot for monitoring (only on first page)
+                            if task_id:
+                                record_task_screenshot_if_enabled(task_id, driver, url, f"reviews_{asin}_{star}_initial")
                         
                         # Check for login/CAPTCHA issues
                         has_issue, issue_type, issue_message = check_login_captcha_issues(driver, country, asin)
                         if has_issue:
                             # If there's a login or CAPTCHA issue, stop scraping this ASIN
                             logger.warning(issue_message)
+                            # Take screenshot of the issue for monitoring
+                            if task_id:
+                                record_task_screenshot_if_enabled(task_id, driver, url, f"reviews_{asin}_issue_{issue_type}")
                             end = True
                             break
                         
@@ -446,6 +453,10 @@ def scrape_reviews(driver, asins: list, keywords: list, product_category: str, m
                         if not reviews:
                             logger.info(f"No reviews found for ASIN {asin}, star {star}, page {page}.")
                             break
+                        
+                        # Take screenshot after finding reviews (only on first page and first star rating)
+                        if task_id and page == 1 and star == 'five_star':
+                            record_task_screenshot_if_enabled(task_id, driver, url, f"reviews_{asin}_loaded")
                             
                         # Check for pagination issues using the dedicated function
                         should_end, last_page_first_review, pagination_issue_count = check_pagination_issue(
