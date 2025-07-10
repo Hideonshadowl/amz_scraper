@@ -69,7 +69,8 @@ dump.rdb
 # Screenshots (if stored locally)
 screenshots/
 
-# Sensitive configuration (keep server_config.json but ignore sensitive variants)
+# Sensitive configuration
+server_config.json
 server_config_sensitive.json
 .env.local
 .env.production
