@@ -99,7 +99,7 @@ def open_amazon_login():
     # Read configuration
     config = {}
     if os.path.exists('server_config.json'):
-        with open('server_config.json', 'r') as f:
+        with open('server_config.json', 'r', encoding='utf-8') as f:
             config = json.load(f)
     
     country_profiles = config.get('country_profiles', {})

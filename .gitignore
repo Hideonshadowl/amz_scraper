@@ -96,4 +96,23 @@ server_config_sensitive.json
 # mypy
 .mypy_cache/
 .dmypy.json
-dmypy.json 
+dmypy.json
+
+# Deployment and Archive files
+*.tar.gz
+*.zip
+*.tar
+*.rar
+*.7z
+*_fix.tar.gz
+*fix.tar.gz
+deployment_*.tar.gz
+yuwen-scrawler.tar.gz
+
+# Windows batch files (deployment specific)
+*.bat
+*.ps1
+
+# Deployment temporary files
+deploy_temp/
+sync_temp/ 

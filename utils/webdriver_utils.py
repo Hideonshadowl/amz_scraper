@@ -118,7 +118,7 @@ def load_webdriver_config():
     
     if os.path.exists(config_file_path):
         try:
-            with open(config_file_path, 'r') as f:
+            with open(config_file_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
                 config['browser_profile_path'] = data.get('browser_profile_path', '')
                 config['country_profiles'] = data.get('country_profiles', {})
@@ -313,10 +313,12 @@ def create_chrome_driver(country=None, headless=None):
                         temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
                         options.add_argument(f'--user-data-dir={temp_user_data_dir}')
                         logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
-                        # Store temp directory for cleanup
-                        driver._temp_user_data_dir = temp_user_data_dir
             
             driver = uc.Chrome(options=options, headless=headless)
+            
+            # Store temp directory for cleanup if it was created
+            if 'temp_user_data_dir' in locals():
+                driver._temp_user_data_dir = temp_user_data_dir
             logger.info("WebDriver initialized successfully using undetected-chromedriver")
         else:
             if environment == 'docker':
@@ -632,27 +634,34 @@ def get_correct_chromedriver_path():
             # 搜索实际的chromedriver可执行文件
             for root, dirs, files in os.walk(parent_dir):
                 for filename in files:
-                    if filename == "chromedriver":
+                    # Check for both chromedriver and chromedriver.exe
+                    if filename == "chromedriver" or filename == "chromedriver.exe":
                         candidate_path = os.path.join(root, filename)
                         if os.path.isfile(candidate_path):
                             try:
-                                # 检查是否为二进制文件
-                                with open(candidate_path, 'rb') as f:
-                                    header = f.read(4)
-                                    if len(header) >= 4:
-                                        # 检查是否为可执行文件（Mac: Mach-O, Linux: ELF）
-                                        if (header.startswith(b'\xfe\xed\xfa') or 
-                                            header.startswith(b'\xcf\xfa\xed\xfe') or
-                                            header.startswith(b'\x7fELF')):
-                                            
-                                            # 添加执行权限
-                                            if not os.access(candidate_path, os.X_OK):
-                                                file_stat = os.stat(candidate_path)
-                                                os.chmod(candidate_path, file_stat.st_mode | stat.S_IEXEC)
-                                                logger.info(f"Added execute permission to: {candidate_path}")
-                                            
-                                            logger.info(f"Found correct ChromeDriver: {candidate_path}")
-                                            return candidate_path
+                                # For Windows, check for .exe extension
+                                if os.name == 'nt' and filename == "chromedriver.exe":
+                                    logger.info(f"Found correct ChromeDriver for Windows: {candidate_path}")
+                                    return candidate_path
+                                
+                                # For Mac/Linux, check if it's a binary file
+                                if os.name != 'nt' and filename == "chromedriver":
+                                    with open(candidate_path, 'rb') as f:
+                                        header = f.read(4)
+                                        if len(header) >= 4:
+                                            # 检查是否为可执行文件（Mac: Mach-O, Linux: ELF）
+                                            if (header.startswith(b'\xfe\xed\xfa') or 
+                                                header.startswith(b'\xcf\xfa\xed\xfe') or
+                                                header.startswith(b'\x7fELF')):
+                                                
+                                                # 添加执行权限
+                                                if not os.access(candidate_path, os.X_OK):
+                                                    file_stat = os.stat(candidate_path)
+                                                    os.chmod(candidate_path, file_stat.st_mode | stat.S_IEXEC)
+                                                    logger.info(f"Added execute permission to: {candidate_path}")
+                                                
+                                                logger.info(f"Found correct ChromeDriver: {candidate_path}")
+                                                return candidate_path
                             except Exception as e:
                                 logger.debug(f"Error checking file {candidate_path}: {e}")
                                 continue

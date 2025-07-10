@@ -172,12 +172,12 @@ async def open_amazon_login(country: Optional[str] = Query(None, description="Co
         from selenium import webdriver
         from selenium.webdriver.chrome.options import Options
         from selenium.webdriver.chrome.service import Service as ChromeService
-        from webdriver_manager.chrome import ChromeDriverManager
+        from utils.webdriver_utils import get_correct_chromedriver_path
         
         # Read configuration
         config = {}
         if os.path.exists('server_config.json'):
-            with open('server_config.json', 'r') as f:
+            with open('server_config.json', 'r', encoding='utf-8') as f:
                 config = json.load(f)
         
         country_profiles = config.get('country_profiles', {})
@@ -212,8 +212,11 @@ async def open_amazon_login(country: Optional[str] = Query(None, description="Co
                 options = Options()
                 options.add_argument(f"user-data-dir={profile_path}")
                 
+                # Get correct ChromeDriver path
+                chromedriver_path = get_correct_chromedriver_path()
+                
                 # Launch Chrome with the profile
-                driver = webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=options)
+                driver = webdriver.Chrome(service=ChromeService(chromedriver_path), options=options)
                 
                 # Navigate to the Amazon login page for this country
                 domain = COUNTRY_DOMAINS[country_code]
@@ -323,6 +326,40 @@ async def add_rabbitmq_task(request: AddRabbitMQTaskRequest):
 async def health_check():
     """Health check endpoint for the tools router."""
     return {"status": "healthy", "service": "tools-controller"}
+
+@tools_router.post("/worker/heartbeat")
+async def worker_heartbeat(request: dict):
+    """Handle worker heartbeat requests."""
+    try:
+        worker_info = request.get('worker_info', {})
+        status = request.get('status', 'unknown')
+        is_registration = request.get('is_registration', False)
+        timestamp = request.get('timestamp', time.time())
+        queue_names = request.get('queue_names', [])
+        
+        worker_id = worker_info.get('worker_id', 'unknown')
+        
+        # Log the heartbeat
+        if is_registration:
+            logger.info(f"Worker {worker_id} registered: {status}, queues: {queue_names}")
+        else:
+            logger.debug(f"Heartbeat from worker {worker_id}: {status}")
+        
+        # TODO: Store worker status in database/cache if needed
+        
+        return {
+            "status": "success",
+            "message": "Heartbeat received",
+            "timestamp": time.time(),
+            "worker_id": worker_id
+        }
+        
+    except Exception as e:
+        logger.error(f"Error processing worker heartbeat: {e}")
+        return {
+            "status": "error",
+            "message": str(e)
+        }
 
 @tools_router.get("/countries")
 async def get_supported_countries():

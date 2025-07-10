@@ -466,7 +466,7 @@ def get_screenshot_config() -> int:
         config_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'server_config.json')
         
         if os.path.exists(config_file):
-            with open(config_file, 'r') as f:
+            with open(config_file, 'r', encoding='utf-8') as f:
                 config = json.load(f)
                 
             # Get screenshot configuration with default fallback

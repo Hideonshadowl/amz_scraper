@@ -1,3 +1,8 @@
+---
+description: 当需要重新部署爬虫到阿里云的windows 的ecs的时候
+alwaysApply: false
+---
+
 # 阿里云Windows服务器部署Python应用完整指南
 
 ## 🚀 部署概述
@@ -48,9 +53,56 @@ pip install -r requirements.txt
 
 ## 📂 代码部署流程
 
-### 1. 本地打包
+### 方式一：直接同步（推荐）⭐
+
+**使用部署脚本：**
 ```bash
-# 排除不必要的文件
+# 完整部署
+./deploy.sh Administrator@<your-ip>
+
+# 仅同步代码
+./deploy.sh --no-sync-states Administrator@<your-ip>
+
+# 仅同步登录状态
+./deploy.sh --no-sync-code Administrator@<your-ip>
+```
+
+**手动 rsync 同步：**
+```bash
+# 同步代码到服务器
+rsync -avz --progress \
+    --exclude='.git' \
+    --exclude='__pycache__' \
+    --exclude='*.pyc' \
+    --exclude='*.pyo' \
+    --exclude='.pytest_cache' \
+    --exclude='venv/' \
+    --exclude='node_modules/' \
+    --exclude='.DS_Store' \
+    --exclude='logs/*.log' \
+    --exclude='backup/*' \
+    --exclude='*.tar.gz' \
+    --exclude='*.zip' \
+    --exclude='*.bat' \
+    --exclude='*.ps1' \
+    ./ Administrator@<your-ip>:/opt/yuwen-scrawler/
+```
+
+**单文件快速同步：**
+```bash
+# 同步配置文件
+scp server_config.json Administrator@<your-ip>:/opt/yuwen-scrawler/
+
+# 同步修改的 Python 文件
+scp utils/webdriver_utils.py Administrator@<your-ip>:/opt/yuwen-scrawler/utils/
+```
+
+### 方式二：压缩传输（不推荐）
+
+> ⚠️ **注意：** 项目已配置 .gitignore 忽略压缩文件，建议使用直接同步方式
+
+```bash
+# 本地打包
 tar -czf deployment.tar.gz \
   --exclude='.git' \
   --exclude='__pycache__' \
@@ -59,15 +111,12 @@ tar -czf deployment.tar.gz \
   --exclude='logs/*' \
   --exclude='backup/*' \
   .
-```
 
-### 2. 文件传输
-```bash
-# 使用 SCP 传输文件
-scp deployment.tar.gz ecs:C:/yuwen-scrawler/
+# 传输文件
+scp deployment.tar.gz Administrator@<your-ip>:C:/yuwen-scrawler/
 
 # 服务器上解压
-ssh ecs 'cd C:/yuwen-scrawler && tar -xzf deployment.tar.gz'
+ssh Administrator@<your-ip> 'cd C:/yuwen-scrawler && tar -xzf deployment.tar.gz'
 ```
 
 ## 🐛 关键问题解决
@@ -86,10 +135,12 @@ with open('server_config.json', 'r') as f:  # ❌ 错误
 ```
 
 **需要修复的文件:**
+- `utils/rabbitmq_utils.py` (line 435)
+- `utils/webdriver_utils.py` (line 118)
+- `utils/task_monitor.py` (line 483)
 - `workers/review_task_worker.py`
 - `controller/tools_controller.py`
 - `controller/tools_controller_fastapi.py`
-- 所有涉及文件 I/O 的模块
 
 ### 2. ChromeDriver 路径问题 ⚠️
 **问题:** `webdriver-manager` 在 Windows 上返回错误路径 (指向 `THIRD_PARTY_NOTICES.chromedriver`)
@@ -136,12 +187,18 @@ curl http://<your-ip>:5001/docs
 
 # 检查具体 API
 curl http://<your-ip>:5001/api/open_amazon_login
+
+# 检查工作进程心跳
+curl http://<your-ip>:5001/api/worker/heartbeat
 ```
 
 ### 2. 日志监控
 ```powershell
 # 查看应用日志
 type logs\app.log
+
+# 查看工作进程日志
+type logs\worker.log
 
 # 实时监控（需要额外工具）
 # Windows 没有内置的 tail 命令
@@ -168,6 +225,34 @@ nssm set YuwenScrawler AppDirectory "C:\yuwen-scrawler"
 nssm start YuwenScrawler
 ```
 
+## 🔄 直接同步部署最佳实践
+
+### 1. 增量同步
+```bash
+# 使用 --delete 选项删除目标中不存在的文件
+rsync -avz --delete --progress \
+    --exclude-from='.gitignore' \
+    ./ Administrator@<your-ip>:/opt/yuwen-scrawler/
+```
+
+### 2. 验证同步
+```bash
+# 在服务器上检查文件
+ssh Administrator@<your-ip> "cd /opt/yuwen-scrawler && ls -la"
+
+# 检查特定文件的修改时间
+ssh Administrator@<your-ip> "stat /opt/yuwen-scrawler/utils/webdriver_utils.py"
+```
+
+### 3. 服务重启
+```bash
+# 重启 FastAPI 服务
+ssh Administrator@<your-ip> "cd /opt/yuwen-scrawler && taskkill /f /im python.exe && start /b python app.py"
+
+# 重启 Worker 服务
+ssh Administrator@<your-ip> "cd /opt/yuwen-scrawler && start /b python standalone_worker.py"
+```
+
 ## 🎯 最佳实践总结
 
 ### 1. 编码规范
@@ -190,6 +275,11 @@ nssm start YuwenScrawler
 - 实现自动重启机制
 - 设置日志轮转避免磁盘占满
 
+### 5. 部署方式选择
+- **推荐使用直接同步** - 更高效、更安全
+- **避免创建压缩文件** - 项目已配置忽略
+- **使用增量同步** - 只同步更改的文件
+
 ## 🔄 部署检查清单
 
 - [ ] Python 环境正确安装（非 Windows Store 版本）
@@ -200,6 +290,8 @@ nssm start YuwenScrawler
 - [ ] 应用能够正常启动并响应健康检查
 - [ ] 外网访问测试通过
 - [ ] 自动重启脚本配置完成
+- [ ] 工作进程心跳端点正常响应
+- [ ] 本地压缩文件已清理并配置忽略
 
 ## 📞 常见问题快速解决
 
@@ -215,9 +307,17 @@ nssm start YuwenScrawler
 ### 问题：RabbitMQ 连接失败
 **解决：** 应用会自动降级到本地任务处理，不影响核心功能
 
+### 问题：rsync 同步失败
+**解决：** 检查网络连接，使用 `--verbose` 选项查看详细错误
+
+### 问题：404 错误 - 工作进程心跳端点
+**解决：** 确保 `/api/worker/heartbeat` 端点已添加到 FastAPI 应用中
+
 ---
 
 **部署成功标志：**
 ✅ http://<your-ip>:5001/status/health 返回 200
 ✅ http://<your-ip>:5001/docs 可正常访问
+✅ http://<your-ip>:5001/api/worker/heartbeat 返回 200
 ✅ API 调用正常响应
+✅ 无压缩文件残留，使用直接同步方式

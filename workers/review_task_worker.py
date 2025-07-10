@@ -20,7 +20,7 @@ local_tasks_queue = LocalTaskQueue()
 # 尝试读取 server_config.json，如果不存在则 SERVER_ROLES 为空
 config = {}
 if os.path.exists('server_config.json'):
-    with open('server_config.json', 'r') as f:
+    with open('server_config.json', 'r', encoding='utf-8') as f:
         config = json.load(f)
     logger.info(f"Loaded server configuration from server_config.json")
 
