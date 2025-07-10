@@ -133,7 +133,12 @@ class TaskRegistry:
                                 "keywords_count": len(keywords) if keywords else 0,
                                 "star_ratings_scraped": ["five_star", "four_star", "three_star", "two_star", "one_star"],
                                 "scraping_method": "scrape_reviews_only"
-                            }
+                            },
+                            "badge_info": {},
+                            "badges": [],
+                            "amazon_choice": False,
+                            "best_seller": False,
+                            "amazon_recommended": False
                         }
                         successes.append(success_entry)
                     
@@ -233,7 +238,12 @@ class TaskRegistry:
                                 "star": product_data.get('star'),
                                 "ratings_count": product_data.get('ratings_count'),
                                 "estimated_monthly_sales": product_data.get('estimated_monthly_sales'),
-                                "product_details": product_data.get('product_details', {})
+                                "product_details": product_data.get('product_details', {}),
+                                "badge_info": product_data.get('badge_info', {}),
+                                "badges": product_data.get('badge_info', {}).get('badges', []),
+                                "amazon_choice": product_data.get('badge_info', {}).get('amazon_choice', False),
+                                "best_seller": product_data.get('badge_info', {}).get('best_seller', False),
+                                "amazon_recommended": product_data.get('badge_info', {}).get('amazon_recommended', False)
                             }
                             scrapedProducts.append(success_entry)
                         else:
@@ -334,7 +344,12 @@ class TaskRegistry:
                                 "star": product_data.get('star'),
                                 "ratings_count": product_data.get('ratings_count'),
                                 "estimated_monthly_sales": product_data.get('estimated_monthly_sales'),
-                                "product_details": product_data.get('product_details', {})
+                                "product_details": product_data.get('product_details', {}),
+                                "badge_info": product_data.get('badge_info', {}),
+                                "badges": product_data.get('badge_info', {}).get('badges', []),
+                                "amazon_choice": product_data.get('badge_info', {}).get('amazon_choice', False),
+                                "best_seller": product_data.get('badge_info', {}).get('best_seller', False),
+                                "amazon_recommended": product_data.get('badge_info', {}).get('amazon_recommended', False)
                             }
                             successes.append(success_entry)
                         else:
@@ -481,7 +496,12 @@ class TaskRegistry:
                                 "star": product_data.get('star'),
                                 "ratings_count": product_data.get('ratings_count'),
                                 "estimated_monthly_sales": product_data.get('estimated_monthly_sales'),
-                                "product_details": product_data.get('product_details', {})
+                                "product_details": product_data.get('product_details', {}),
+                                "badge_info": product_data.get('badge_info', {}),
+                                "badges": product_data.get('badge_info', {}).get('badges', []),
+                                "amazon_choice": product_data.get('badge_info', {}).get('amazon_choice', False),
+                                "best_seller": product_data.get('badge_info', {}).get('best_seller', False),
+                                "amazon_recommended": product_data.get('badge_info', {}).get('amazon_recommended', False)
                             }
                             successes.append(success_entry)
                         else:
@@ -650,7 +670,12 @@ class TaskRegistry:
                                 
                                 # First page reviews
                                 "first_page_reviews": asin_result.get("first_page_reviews", []),
-                                "first_page_review_count": asin_result.get("first_page_review_count", 0)
+                                "first_page_review_count": asin_result.get("first_page_review_count", 0),
+                                "badge_info": asin_result.get("badge_info", {}),
+                                "badges": asin_result.get("badge_info", {}).get('badges', []),
+                                "amazon_choice": asin_result.get("badge_info", {}).get('amazon_choice', False),
+                                "best_seller": asin_result.get("badge_info", {}).get('best_seller', False),
+                                "amazon_recommended": asin_result.get("badge_info", {}).get('amazon_recommended', False)
                             }
                             successes.append(success_entry)
                         else:

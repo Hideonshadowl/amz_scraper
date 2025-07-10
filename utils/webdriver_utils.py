@@ -199,38 +199,6 @@ def create_chrome_options(country=None, headless=None):
         else:
             logger.info("No browser_profile_path configured. Using default Chrome profile.")
     
-    # --- 代理支持 ---
-    # 集成代理IP配置
-    try:
-        from utils.proxy_utils import get_proxy_for_webdriver, add_proxy_to_chrome_options
-        proxy = get_proxy_for_webdriver(country)
-        if proxy:
-            options = add_proxy_to_chrome_options(options, proxy)
-            logger.info(f"代理配置已应用: {proxy.name} ({proxy.host}:{proxy.port})")
-            
-            # 禁用一些可能干扰代理的功能
-            options.add_argument("--disable-proxy-certificate-handler")
-            options.add_argument("--disable-background-networking")
-            options.add_argument("--ignore-certificate-errors")
-            options.add_argument("--ignore-ssl-errors")
-            options.add_argument("--ignore-certificate-errors-spki-list")
-            
-            # 重新添加代理设置（确保优先级）
-            proxy_args = proxy.to_chrome_proxy_args()
-            for arg in proxy_args:
-                # 移除可能的重复参数
-                filtered_args = [a for a in options.arguments if not a.startswith('--proxy-server=')]
-                options.arguments.clear()
-                options.arguments.extend(filtered_args)
-                options.add_argument(arg)
-                logger.info(f"已强制设置代理参数: {arg}")
-        else:
-            logger.info("未找到代理配置，使用直连模式")
-    except ImportError:
-        logger.debug("代理模块未安装，跳过代理配置")
-    except Exception as e:
-        logger.warning(f"配置代理时出错: {e}")
-    
     return options
 
 
@@ -268,17 +236,12 @@ def create_chrome_driver(country=None, headless=None):
 
             # Launch Chrome with minimal flags
             try:
-                # 提取代理相关参数传递给native Chrome
-                proxy_args = [arg for arg in options.arguments if arg.startswith('--proxy-server=')]
-                if proxy_args:
-                    logger.info(f"Native Chrome将使用代理参数: {proxy_args}")
-                
-                native_proc, debug_port = _launch_native_chrome(user_data_dir=user_data_dir, extra_args=proxy_args)
+                native_proc, debug_port = _launch_native_chrome(user_data_dir=user_data_dir)
 
                 native_opts = Options()
                 native_opts.debugger_address = f"127.0.0.1:{debug_port}"
 
-                chrome_driver_path = ChromeDriverManager().install()
+                chrome_driver_path = get_correct_chromedriver_path()
                 service = ChromeService(executable_path=chrome_driver_path)
 
                 driver = webdriver.Chrome(service=service, options=native_opts)
@@ -318,43 +281,36 @@ def create_chrome_driver(country=None, headless=None):
             # Preferred: use undetected-chromedriver for local stealth.
             # Use configured browser profile path to avoid conflicts with user's regular Chrome
             
-            # 检查是否有代理配置，如果有，强制使用vanilla Chrome以确保代理正确工作
-            has_proxy = any(arg.startswith('--proxy-server=') for arg in options.arguments)
-            if has_proxy:
-                logger.warning("检测到代理配置，强制使用vanilla Chrome而非undetected-chromedriver以确保代理正确工作")
-                # 跳过 undetected-chromedriver，直接使用vanilla Chrome
-            else:
-                # Check if user-data-dir is already set in options
-                user_data_arg_found = False
-                for arg in options.arguments:
-                    if arg.startswith('--user-data-dir='):
-                        user_data_arg_found = True
-                        logger.info(f"Using configured user data directory from options: {arg}")
-                        break
-                
-                # If no user-data-dir is set, use the configured browser profile path as fallback
-                if not user_data_arg_found:
-                    # Use the base browser_profile_path from config as fallback
-                    fallback_profile_path = config.get('browser_profile_path', '')
-                    if fallback_profile_path:
-                        # Create a unique subdirectory for undetected-chromedriver
-                        import os
-                        uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
-                        os.makedirs(uc_profile_path, exist_ok=True)
-                        options.add_argument(f'--user-data-dir={uc_profile_path}')
-                        logger.info(f"Using configured browser profile for undetected-chromedriver: {uc_profile_path}")
-                    else:
-                        # Fallback to temporary directory if no config found
-                        import tempfile
-                        temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
-                        options.add_argument(f'--user-data-dir={temp_user_data_dir}')
-                        logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
-                        # Store temp directory for cleanup
-                        driver._temp_user_data_dir = temp_user_data_dir
-                
-                driver = uc.Chrome(options=options, headless=headless)
-                logger.info("WebDriver initialized successfully using undetected-chromedriver")
-                return driver
+            # Check if user-data-dir is already set in options
+            user_data_arg_found = False
+            for arg in options.arguments:
+                if arg.startswith('--user-data-dir='):
+                    user_data_arg_found = True
+                    logger.info(f"Using configured user data directory from options: {arg}")
+                    break
+            
+            # If no user-data-dir is set, use the configured browser profile path as fallback
+            if not user_data_arg_found:
+                # Use the base browser_profile_path from config as fallback
+                fallback_profile_path = config.get('browser_profile_path', '')
+                if fallback_profile_path:
+                    # Create a unique subdirectory for undetected-chromedriver
+                    import os
+                    uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
+                    os.makedirs(uc_profile_path, exist_ok=True)
+                    options.add_argument(f'--user-data-dir={uc_profile_path}')
+                    logger.info(f"Using configured browser profile for undetected-chromedriver: {uc_profile_path}")
+                else:
+                    # Fallback to temporary directory if no config found
+                    import tempfile
+                    temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
+                    options.add_argument(f'--user-data-dir={temp_user_data_dir}')
+                    logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
+                    # Store temp directory for cleanup
+                    driver._temp_user_data_dir = temp_user_data_dir
+            
+            driver = uc.Chrome(options=options, headless=headless)
+            logger.info("WebDriver initialized successfully using undetected-chromedriver")
         else:
             if environment == 'docker':
                 # In Docker, use the system chromium/chrome
@@ -364,7 +320,7 @@ def create_chrome_driver(country=None, headless=None):
             else:
                 # Local fallback: vanilla Selenium ChromeDriver
                 try:
-                    chrome_driver_path = ChromeDriverManager().install()
+                    chrome_driver_path = get_correct_chromedriver_path()
                     service = ChromeService(executable_path=chrome_driver_path)
                     driver = webdriver.Chrome(service=service, options=options)
                     logger.info(
@@ -644,7 +600,74 @@ def _get_free_port() -> int:
         return s.getsockname()[1]
 
 
-def _launch_native_chrome(user_data_dir: Optional[str] = None, profile_dir: Optional[str] = None, extra_args: Optional[list] = None) -> tuple[subprocess.Popen, int]:
+def get_correct_chromedriver_path():
+    """获取正确的ChromeDriver路径，处理ARM64 Mac的路径问题"""
+    import os
+    import stat
+    
+    try:
+        # 使用ChromeDriverManager获取基础路径
+        base_path = ChromeDriverManager().install()
+        logger.debug(f"ChromeDriverManager returned: {base_path}")
+        
+        # 检查路径是否正确（不是文档文件）
+        if os.path.isfile(base_path) and os.access(base_path, os.X_OK):
+            # 额外检查：确保不是文档文件
+            if not base_path.endswith('.chromedriver') and 'THIRD_PARTY_NOTICES' not in base_path:
+                logger.info(f"Using valid ChromeDriver path: {base_path}")
+                return base_path
+        
+        # 如果路径不正确，在同一目录中查找真正的chromedriver
+        if base_path and os.path.exists(base_path):
+            parent_dir = os.path.dirname(base_path)
+            logger.debug(f"Searching for correct chromedriver in: {parent_dir}")
+            
+            # 搜索实际的chromedriver可执行文件
+            for root, dirs, files in os.walk(parent_dir):
+                for filename in files:
+                    if filename == "chromedriver":
+                        candidate_path = os.path.join(root, filename)
+                        if os.path.isfile(candidate_path):
+                            try:
+                                # 检查是否为二进制文件
+                                with open(candidate_path, 'rb') as f:
+                                    header = f.read(4)
+                                    if len(header) >= 4:
+                                        # 检查是否为可执行文件（Mac: Mach-O, Linux: ELF）
+                                        if (header.startswith(b'\xfe\xed\xfa') or 
+                                            header.startswith(b'\xcf\xfa\xed\xfe') or
+                                            header.startswith(b'\x7fELF')):
+                                            
+                                            # 添加执行权限
+                                            if not os.access(candidate_path, os.X_OK):
+                                                file_stat = os.stat(candidate_path)
+                                                os.chmod(candidate_path, file_stat.st_mode | stat.S_IEXEC)
+                                                logger.info(f"Added execute permission to: {candidate_path}")
+                                            
+                                            logger.info(f"Found correct ChromeDriver: {candidate_path}")
+                                            return candidate_path
+                            except Exception as e:
+                                logger.debug(f"Error checking file {candidate_path}: {e}")
+                                continue
+        
+        # 如果还是找不到，返回原路径让Selenium处理错误
+        logger.warning(f"Could not find valid chromedriver, returning original path: {base_path}")
+        return base_path
+        
+    except Exception as e:
+        logger.error(f"Error getting ChromeDriver path: {e}")
+        
+        # 最后的备选方案：尝试系统chromedriver
+        import shutil
+        system_chromedriver = shutil.which("chromedriver")
+        if system_chromedriver:
+            logger.info(f"Using system ChromeDriver as fallback: {system_chromedriver}")
+            return system_chromedriver
+        
+        raise RuntimeError(f"Could not locate ChromeDriver executable: {e}")
+
+
+def _launch_native_chrome(user_data_dir: Optional[str] = None, profile_dir: Optional[str] = None) -> tuple[subprocess.Popen, int]:
     """Launch a *regular* Chrome process with minimal flags and remote-debugging enabled.
 
     Returns (process, remote_debugging_port).
@@ -667,10 +690,6 @@ def _launch_native_chrome(user_data_dir: Optional[str] = None, profile_dir: Opti
         cmd.append(f"--user-data-dir={user_data_dir}")
     if profile_dir:
         cmd.append(f"--profile-directory={profile_dir}")
-    
-    # Add extra arguments (like proxy settings)
-    if extra_args:
-        cmd.extend(extra_args)
 
     # Keep command line minimal like real user launch
     cmd.extend(["--flag-switches-begin", "--flag-switches-end"])

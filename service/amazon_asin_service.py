@@ -484,6 +484,171 @@ def extract_product_details(driver):
     return product_details
 
 
+def extract_badge_info(driver, asin):
+    """
+    Extract badge information from Amazon product page (e.g., Amazon's Choice, Best Seller, etc.).
+    
+    Args:
+        driver: Selenium WebDriver instance
+        asin: ASIN being scraped
+        
+    Returns:
+        dict: Dictionary containing badge information
+    """
+    badge_info = {
+        'badges': [],
+        'amazon_choice': False,
+        'best_seller': False,
+        'amazon_recommended': False
+    }
+    
+    try:
+        # Get page source for BeautifulSoup parsing
+        page_source = driver.page_source
+        soup = BeautifulSoup(page_source, 'html.parser')
+        
+        # 1. Extract Amazon's Choice badge
+        try:
+            # Look for Amazon's Choice badge
+            ac_badge_div = soup.find('div', {'id': 'acBadge_feature_div'})
+            if ac_badge_div:
+                # Find the badge text
+                badge_text_element = ac_badge_div.find('span', class_='a-size-small')
+                if badge_text_element:
+                    badge_text = badge_text_element.get_text(strip=True)
+                    if badge_text and 'choice' in badge_text.lower():
+                        badge_info['badges'].append({
+                            'type': 'amazon_choice',
+                            'text': badge_text,
+                            'category': None  # Could be extracted from surrounding text if needed
+                        })
+                        badge_info['amazon_choice'] = True
+                        logger.info(f"ASIN {asin}: Found Amazon's Choice badge: {badge_text}")
+        except Exception as e:
+            logger.warning(f"ASIN {asin}: Error extracting Amazon's Choice badge: {e}")
+        
+        # 2. Extract Best Seller badge
+        try:
+            # Look for Best Seller badge - multiple possible selectors
+            best_seller_selectors = [
+                'span[id*="bestseller"]',
+                'span.a-badge-label[data-a-badge-color="sx-orange"]',
+                'span:contains("Best Seller")',
+                'span:contains("Amazon Best Seller")',
+                '.a-badge-label:contains("Best Seller")'
+            ]
+            
+            for selector in best_seller_selectors:
+                try:
+                    if ':contains(' in selector:
+                        # Handle pseudo-selector manually
+                        elements = soup.find_all('span')
+                        for elem in elements:
+                            if elem.get_text(strip=True) and 'best seller' in elem.get_text(strip=True).lower():
+                                badge_info['badges'].append({
+                                    'type': 'best_seller',
+                                    'text': elem.get_text(strip=True),
+                                    'category': None
+                                })
+                                badge_info['best_seller'] = True
+                                logger.info(f"ASIN {asin}: Found Best Seller badge: {elem.get_text(strip=True)}")
+                                break
+                    else:
+                        badge_element = soup.select_one(selector)
+                        if badge_element:
+                            badge_text = badge_element.get_text(strip=True)
+                            if badge_text and 'best seller' in badge_text.lower():
+                                badge_info['badges'].append({
+                                    'type': 'best_seller',
+                                    'text': badge_text,
+                                    'category': None
+                                })
+                                badge_info['best_seller'] = True
+                                logger.info(f"ASIN {asin}: Found Best Seller badge: {badge_text}")
+                                break
+                except Exception:
+                    continue
+        except Exception as e:
+            logger.warning(f"ASIN {asin}: Error extracting Best Seller badge: {e}")
+        
+        # 3. Extract other common badges (Amazon Recommended, New Release, etc.)
+        try:
+            # Look for other badge types
+            other_badge_selectors = [
+                'span.a-badge-label',
+                'div[data-feature-name*="badge"]',
+                'div.a-badge-group span',
+                'span[class*="badge"]'
+            ]
+            
+            for selector in other_badge_selectors:
+                try:
+                    badge_elements = soup.select(selector)
+                    for badge_element in badge_elements:
+                        badge_text = badge_element.get_text(strip=True)
+                        if badge_text and len(badge_text) > 0:
+                            # Filter out already processed badges
+                            if any(badge['text'] == badge_text for badge in badge_info['badges']):
+                                continue
+                            
+                            # Categorize badge types
+                            badge_type = 'other'
+                            if 'recommended' in badge_text.lower():
+                                badge_type = 'amazon_recommended'
+                                badge_info['amazon_recommended'] = True
+                            elif 'new' in badge_text.lower() and 'release' in badge_text.lower():
+                                badge_type = 'new_release'
+                            elif 'limited' in badge_text.lower():
+                                badge_type = 'limited_time'
+                            elif 'deal' in badge_text.lower():
+                                badge_type = 'deal'
+                            
+                            badge_info['badges'].append({
+                                'type': badge_type,
+                                'text': badge_text,
+                                'category': None
+                            })
+                            logger.info(f"ASIN {asin}: Found badge: {badge_text} (type: {badge_type})")
+                except Exception:
+                    continue
+        except Exception as e:
+            logger.warning(f"ASIN {asin}: Error extracting other badges: {e}")
+        
+        # 4. Extract any scripted badge data
+        try:
+            # Look for script tags with badge data
+            script_tags = soup.find_all('script', {'type': 'a-state'})
+            for script_tag in script_tags:
+                try:
+                    if 'acState' in script_tag.get('data-a-state', ''):
+                        script_content = script_tag.get_text(strip=True)
+                        if script_content:
+                            import json
+                            script_data = json.loads(script_content)
+                            if 'acAsin' in script_data:
+                                logger.info(f"ASIN {asin}: Found Amazon's Choice script data for ASIN: {script_data['acAsin']}")
+                except Exception:
+                    continue
+        except Exception as e:
+            logger.warning(f"ASIN {asin}: Error extracting scripted badge data: {e}")
+        
+        # Clean up duplicates
+        seen_texts = set()
+        unique_badges = []
+        for badge in badge_info['badges']:
+            if badge['text'] not in seen_texts:
+                seen_texts.add(badge['text'])
+                unique_badges.append(badge)
+        badge_info['badges'] = unique_badges
+        
+        logger.info(f"ASIN {asin}: Extracted {len(badge_info['badges'])} badges")
+        
+    except Exception as e:
+        logger.error(f"ASIN {asin}: Error extracting badge information: {e}")
+    
+    return badge_info
+
+
 def _init_chrome_driver_for_country(country: str):
     """Initialise a Selenium Chrome WebDriver for the given country profile.
 
@@ -597,6 +762,14 @@ def _scrape_single_asin_with_driver(driver, asin: str, country: str = 'US', cate
         except Exception as e:
             logger.debug(f"ASIN {asin}: Could not extract product details: {e}")
             product_data['product_details'] = {}
+
+        # Badge info (uses helper)
+        try:
+            badge_info = extract_badge_info(driver, asin)
+            product_data['badge_info'] = badge_info if badge_info else {}
+        except Exception as e:
+            logger.debug(f"ASIN {asin}: Could not extract badge information: {e}")
+            product_data['badge_info'] = {}
 
         # Timestamp
         product_data['scraped_at'] = datetime.now().isoformat()
@@ -725,6 +898,14 @@ async def scrape_asin_async(asin, country='US', category=None):
         except Exception as e:
             logger.warning(f"ASIN {asin}: Could not extract product details: {e}")
             product_data['product_details'] = {}
+        
+        # Extract badge info
+        try:
+            badge_info = extract_badge_info(driver, asin)
+            product_data['badge_info'] = badge_info if badge_info else {}
+        except Exception as e:
+            logger.warning(f"ASIN {asin}: Could not extract badge information: {e}")
+            product_data['badge_info'] = {}
         
         # Add timestamp
         product_data['scraped_at'] = datetime.now().isoformat()
