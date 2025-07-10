@@ -289,25 +289,32 @@ def create_chrome_driver(country=None, headless=None):
                     logger.info(f"Using configured user data directory from options: {arg}")
                     break
             
-            # If no user-data-dir is set, use the configured browser profile path as fallback
+            # If no user-data-dir is set, use the US profile path as fallback
             if not user_data_arg_found:
-                # Use the base browser_profile_path from config as fallback
-                fallback_profile_path = config.get('browser_profile_path', '')
-                if fallback_profile_path:
-                    # Create a unique subdirectory for undetected-chromedriver
-                    import os
-                    uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
-                    os.makedirs(uc_profile_path, exist_ok=True)
-                    options.add_argument(f'--user-data-dir={uc_profile_path}')
-                    logger.info(f"Using configured browser profile for undetected-chromedriver: {uc_profile_path}")
+                # Use the same path as US profile for fallback
+                import os
+                us_profile_path = config['country_profiles'].get('US')
+                if us_profile_path:
+                    # Use the exact same path as US profile
+                    os.makedirs(us_profile_path, exist_ok=True)
+                    options.add_argument(f'--user-data-dir={us_profile_path}')
+                    logger.info(f"Using US profile path for undetected-chromedriver: {us_profile_path}")
                 else:
-                    # Fallback to temporary directory if no config found
-                    import tempfile
-                    temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
-                    options.add_argument(f'--user-data-dir={temp_user_data_dir}')
-                    logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
-                    # Store temp directory for cleanup
-                    driver._temp_user_data_dir = temp_user_data_dir
+                    # Fallback to creating undetected_chrome subdirectory if no US profile configured
+                    fallback_profile_path = config.get('browser_profile_path', '')
+                    if fallback_profile_path:
+                        uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
+                        os.makedirs(uc_profile_path, exist_ok=True)
+                        options.add_argument(f'--user-data-dir={uc_profile_path}')
+                        logger.info(f"No US profile configured, using undetected_chrome subdirectory: {uc_profile_path}")
+                    else:
+                        # Fallback to temporary directory if no config found
+                        import tempfile
+                        temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
+                        options.add_argument(f'--user-data-dir={temp_user_data_dir}')
+                        logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
+                        # Store temp directory for cleanup
+                        driver._temp_user_data_dir = temp_user_data_dir
             
             driver = uc.Chrome(options=options, headless=headless)
             logger.info("WebDriver initialized successfully using undetected-chromedriver")
