@@ -63,7 +63,7 @@ class ConfigManager:
         
         if os.path.exists(CONFIG_FILE):
             try:
-                with open(CONFIG_FILE, 'r') as f:
+                with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                     file_config = json.load(f)
                     # Update default config with values from file
                     for key, value in file_config.items():
@@ -72,7 +72,7 @@ class ConfigManager:
                 logger.error(f"Error parsing config file: {CONFIG_FILE}. Using defaults.")
         else:
             # Create config file with default values
-            with open(CONFIG_FILE, 'w') as f:
+            with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
                 json.dump(config, f, indent=4, sort_keys=True, ensure_ascii=False)
             logger.info(f"Created default configuration file: {CONFIG_FILE}")
         

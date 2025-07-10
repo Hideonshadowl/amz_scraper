@@ -314,12 +314,53 @@ def create_chrome_driver(country=None, headless=None):
                         options.add_argument(f'--user-data-dir={temp_user_data_dir}')
                         logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
             
-            driver = uc.Chrome(options=options, headless=headless)
+            # Try to create undetected Chrome driver with SSL error handling
+            try:
+                driver = uc.Chrome(options=options, headless=headless)
+                logger.info("WebDriver initialized successfully using undetected-chromedriver")
+            except Exception as uc_error:
+                # If SSL certificate error occurs, try to use bypass or fallback
+                if "SSL: CERTIFICATE_VERIFY_FAILED" in str(uc_error) or "certificate verify failed" in str(uc_error):
+                    logger.warning("SSL certificate verification failed for undetected-chromedriver, attempting SSL bypass")
+                    
+                    # Try to configure SSL context to bypass certificate verification
+                    try:
+                        import ssl
+                        import urllib.request
+                        
+                        # Create SSL context that doesn't verify certificates
+                        ssl_context = ssl.create_default_context()
+                        ssl_context.check_hostname = False
+                        ssl_context.verify_mode = ssl.CERT_NONE
+                        
+                        # Install the SSL context globally for urllib
+                        urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context)))
+                        
+                        # Try again with SSL bypass
+                        driver = uc.Chrome(options=options, headless=headless)
+                        logger.info("Successfully created undetected-chromedriver with SSL bypass")
+                    except Exception as retry_error:
+                        logger.warning(f"Undetected-chromedriver still failed after SSL bypass: {retry_error}")
+                        # Fall back to regular ChromeDriver
+                        logger.info("Falling back to regular ChromeDriver due to undetected-chromedriver SSL issues")
+                        try:
+                            chrome_driver_path = get_correct_chromedriver_path()
+                            service = ChromeService(executable_path=chrome_driver_path)
+                            driver = webdriver.Chrome(service=service, options=options)
+                            logger.info(f"WebDriver initialized successfully with regular ChromeDriver: {chrome_driver_path}")
+                        except Exception as fallback_error:
+                            logger.error(f"Regular ChromeDriver fallback also failed: {fallback_error}")
+                            # Final fallback
+                            service = ChromeService()
+                            driver = webdriver.Chrome(service=service, options=options)
+                            logger.info("WebDriver initialized successfully (final fallback)")
+                else:
+                    # For other errors, just re-raise
+                    raise uc_error
             
             # Store temp directory for cleanup if it was created
             if 'temp_user_data_dir' in locals():
                 driver._temp_user_data_dir = temp_user_data_dir
-            logger.info("WebDriver initialized successfully using undetected-chromedriver")
         else:
             if environment == 'docker':
                 # In Docker, use the system chromium/chrome

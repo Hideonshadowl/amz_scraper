@@ -27,7 +27,7 @@ def get_heartbeat_config() -> Dict[str, Any]:
     
     try:
         if os.path.exists(config_file_path):
-            with open(config_file_path, 'r') as f:
+            with open(config_file_path, 'r', encoding='utf-8') as f:
                 server_config = json.load(f)
                 
             # Get heartbeat config from file, with fallback to defaults

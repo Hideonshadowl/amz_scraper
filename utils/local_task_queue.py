@@ -36,7 +36,7 @@ class LocalTaskQueue:
     def _ensure_file_exists(self):
         """Ensure the tasks file exists, create it if it doesn't."""
         if not os.path.exists(self.file_path):
-            with open(self.file_path, 'w') as f:
+            with open(self.file_path, 'w', encoding='utf-8') as f:
                 json.dump([], f)
             logger.info(f"Created new local tasks file: {self.file_path}")
     
@@ -44,7 +44,7 @@ class LocalTaskQueue:
         """Read all tasks from the file."""
         try:
             with self.lock:
-                with open(self.file_path, 'r') as f:
+                with open(self.file_path, 'r', encoding='utf-8') as f:
                     return json.load(f)
         except json.JSONDecodeError:
             logger.error(f"Error decoding JSON from {self.file_path}, returning empty list")
@@ -57,7 +57,7 @@ class LocalTaskQueue:
         """Write tasks to the file."""
         try:
             with self.lock:
-                with open(self.file_path, 'w') as f:
+                with open(self.file_path, 'w', encoding='utf-8') as f:
                     json.dump(tasks, f, indent=2)
         except Exception as e:
             logger.error(f"Error writing to tasks file: {e}", exc_info=True)

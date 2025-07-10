@@ -41,7 +41,7 @@ class HtmlBackupManager:
     def _load_config(self, config_path: str) -> Dict:
         """Load configuration from JSON file."""
         try:
-            with open(config_path, 'r') as f:
+            with open(config_path, 'r', encoding='utf-8') as f:
                 return json.load(f)
         except FileNotFoundError:
             logger.warning(f"Config file {config_path} not found. Using default settings.")
