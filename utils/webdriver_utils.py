@@ -626,12 +626,34 @@ def _find_chrome_executable() -> Optional[str]:
         "/usr/bin/google-chrome",
         "/usr/bin/chromium-browser",
         "/usr/bin/chromium",
-        # Windows (handled via where in future)
     ]
+
+    # Windows specific paths
+    if os.name == "nt":
+        potential_paths += [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            os.path.join(os.getenv("LOCALAPPDATA", ""), r"Google\Chrome\Application\chrome.exe"),
+        ]
+        # Try 'where chrome' command to find Chrome in PATH
+        try:
+            import subprocess
+            result = subprocess.run(["where", "chrome"], capture_output=True, text=True, shell=True)
+            if result.returncode == 0:
+                for p in result.stdout.strip().splitlines():
+                    if Path(p.strip()).exists():
+                        return p.strip()
+        except Exception:
+            pass
 
     for p in potential_paths:
         if Path(p).exists():
             return p
+
+    # Check environment variable override
+    env_path = os.getenv("CHROME_EXECUTABLE")
+    if env_path and Path(env_path).exists():
+        return env_path
 
     # Fallback: rely on shutil.which
     import shutil
