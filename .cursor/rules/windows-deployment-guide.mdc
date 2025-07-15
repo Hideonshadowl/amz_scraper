@@ -11,12 +11,14 @@ alwaysApply: false
 - 阿里云 Windows Server ECS
 - IP: <your-ip>
 - 用户: Administrator
-- SSH 访问已配置
+- SSH 密钥访问已配置，请使用无密码登录
 
 **项目类型:**
 - 复杂多服务 Python 应用 (FastAPI + Redis + RabbitMQ + Chrome)
 - 60+ 依赖包
 - 多国家支持的爬虫系统
+
+你需要先找到对应的密钥文件，然后检查服务是否有C:\yuwen-scrawler 目录，然后需要先启用venv，然后再运行程序
 
 ## 🔧 环境准备关键步骤
 

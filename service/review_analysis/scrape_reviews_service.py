@@ -15,6 +15,9 @@ from selenium.webdriver.chrome.service import Service as ChromeService
 from webdriver_manager.chrome import ChromeDriverManager
 from utils.logging_utils import get_logger
 from service.amazon_asin_service import scrape_asin, scrape_multiple_asins
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException
 
 # Set up module logger
 logger = get_logger(__name__)
@@ -398,6 +401,7 @@ def scrape_reviews(driver, asins: list, keywords: list, product_category: str, m
         # Store the first review info from each page to detect pagination issues
         last_page_first_review = None
         pagination_issue_count = 0
+        prev_first_review_id = None  # Track first review id for load-wait logic
 
         keywords_to_scrape = keywords if keywords else [""]
         for keyword in keywords_to_scrape:
@@ -407,6 +411,7 @@ def scrape_reviews(driver, asins: list, keywords: list, product_category: str, m
                 page = 1
                 end = False
                 last_page_first_review = None  # Reset for each star rating
+                prev_first_review_id = None  # Reset for each star rating
 
                 while not end:
                     try:
@@ -449,10 +454,20 @@ def scrape_reviews(driver, asins: list, keywords: list, product_category: str, m
                             end = True
                             break
                         
+                        # After the first page, ensure DOM has refreshed before reading reviews
+                        if page > 1:
+                            wait_for_reviews_loaded(driver, prev_first_review_id, timeout=10)
+
                         reviews = driver.find_elements(By.XPATH, './/li[@data-hook="review"]')
                         if not reviews:
                             logger.info(f"No reviews found for ASIN {asin}, star {star}, page {page}.")
                             break
+
+                        # Record the identifier of the first review for the next iteration
+                        try:
+                            prev_first_review_id = reviews[0].get_attribute("id") or reviews[0].text[:100]
+                        except Exception:
+                            prev_first_review_id = None
                         
                         # Take screenshot after finding reviews (only on first page and first star rating)
                         if task_id and page == 1 and star == 'five_star':
@@ -944,3 +959,40 @@ def extract_media_links(review):
         pass
     # Return as list to preserve JSON serialisable structure
     return list(links)
+
+
+def wait_for_reviews_loaded(driver, prev_first_review_id: str = None, timeout: int = 10):
+    """Wait until the reviews list has refreshed after clicking the next-page button.
+
+    The function polls until the first review element's id/text is different from
+    *prev_first_review_id* (the id/text captured from the previous page) or the
+    given *timeout* (in seconds) elapses.
+
+    Args:
+        driver: Selenium WebDriver instance.
+        prev_first_review_id: Identifier from the previous page's first review. If
+            ``None`` the function returns immediately (nothing to wait for).
+        timeout: Maximum seconds to wait.
+
+    Returns:
+        bool: ``True`` if a change was detected before timeout, ``False`` otherwise.
+    """
+    if not prev_first_review_id:
+        # Nothing to compare against – treat as already "loaded".
+        return True
+
+    def _first_review_changed(drv):
+        reviews = drv.find_elements(By.XPATH, './/li[@data-hook="review"]')
+        if not reviews:
+            return False
+        first_review = reviews[0]
+        # Prefer element id; fallback to element text snippet.
+        current_id = first_review.get_attribute("id") or first_review.text[:100]
+        return current_id and current_id != prev_first_review_id
+
+    try:
+        WebDriverWait(driver, timeout).until(_first_review_changed)
+        return True
+    except TimeoutException:
+        logger.debug("wait_for_reviews_loaded timed out after %s s (prev id %s)", timeout, prev_first_review_id)
+        return False
