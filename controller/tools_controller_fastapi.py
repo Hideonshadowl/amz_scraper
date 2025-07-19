@@ -16,6 +16,7 @@ import re
 import os
 import time
 import logging
+import glob
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -156,101 +157,184 @@ async def scrape_listing(request: ScrapeListingRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @tools_router.get("/open_amazon_login", response_model=LoginResponse)
-async def open_amazon_login(country: Optional[str] = Query(None, description="Country code (optional)")):
+async def open_amazon_login(account_id: Optional[str] = Query(None), country: Optional[str] = Query(None)):
     """
-    Opens Amazon login pages for all configured countries using their respective Chrome profiles.
+    Opens Amazon login pages for all configured account profiles using their respective Chrome profiles.
     This allows the user to manually log in to each Amazon site with the correct profile.
     
-    Args:
-        country: Optional country code. If provided, only opens login page for specified country.
-                Otherwise, opens login pages for all configured countries.
+    Query parameters:
+    - account_id: Optional. If provided, only opens profiles for the specified account.
+                  Otherwise, opens profiles for all enabled accounts.
+    - country: Optional. If provided along with account_id, only opens the profile for the specified account and country.
     
-    Returns:
-        JSON response with the status of each login page opening attempt.
+    Returns a JSON response with the status of each login page opening attempt.
     """
-    try:
-        from selenium import webdriver
-        from selenium.webdriver.chrome.options import Options
-        from selenium.webdriver.chrome.service import Service as ChromeService
-        from utils.webdriver_utils import get_correct_chromedriver_path
-        
-        # Read configuration
-        config = {}
-        if os.path.exists('server_config.json'):
-            with open('server_config.json', 'r', encoding='utf-8') as f:
-                config = json.load(f)
-        
+    from service.review_analysis.scrape_reviews_service import COUNTRY_DOMAINS
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.chrome.service import Service as ChromeService
+    from webdriver_manager.chrome import ChromeDriverManager
+    import json
+    import os
+    import time
+    
+    # Get query parameters
+    target_account_id = account_id
+    target_country = country
+    
+    # Read configuration
+    config = {}
+    if os.path.exists('server_config.json'):
+        with open('server_config.json', 'r', encoding='utf-8') as f:
+            config = json.load(f)
+    
+    # Get amazon_accounts configuration
+    amazon_accounts = config.get('amazon_accounts', {})
+    if not amazon_accounts:
+        # Fallback to legacy configuration
         country_profiles = config.get('country_profiles', {})
-        default_country = config.get('default_country', 'US')
         browser_profile_path = config.get('browser_profile_path', '')
         
-        # If country is specified, only open that one
-        countries_to_open = [country] if country else list(country_profiles.keys())
+        # Create a mock account structure for backward compatibility
+        amazon_accounts = {
+            'legacy_account': {
+                'enabled': True,
+                'name': 'Legacy Account',
+                'country_profiles': country_profiles
+            }
+        }
+    
+    results = {}
+    total_profiles_opened = 0
+    
+    # Process each account
+    for account_id, account_config in amazon_accounts.items():
+        # Skip if account is disabled
+        if not account_config.get('enabled', False):
+            results[account_id] = {
+                "status": "skipped",
+                "message": f"Account {account_id} is disabled"
+            }
+            continue
         
-        results = {}
+        # Skip if specific account requested and this is not it
+        if target_account_id and account_id != target_account_id:
+            continue
         
-        for country_code in countries_to_open:
+        account_name = account_config.get('name', account_id)
+        country_profiles = account_config.get('country_profiles', {})
+        
+        # Initialize account results
+        results[account_id] = {
+            "account_name": account_name,
+            "status": "processing",
+            "countries": {}
+        }
+        
+        # Process each country profile for this account
+        for country_code, profile_path in country_profiles.items():
+            # Skip if specific country requested and this is not it
+            if target_country and country_code != target_country:
+                continue
+            
             try:
                 # Skip if country is not supported
                 if country_code not in COUNTRY_DOMAINS:
-                    results[country_code] = {
+                    results[account_id]["countries"][country_code] = {
                         "status": "error",
                         "message": f"Unsupported country code: {country_code}"
                     }
                     continue
                 
-                # Get profile path for this country
-                profile_path = country_profiles.get(country_code, browser_profile_path)
+                # Validate profile path
                 if not profile_path:
-                    results[country_code] = {
-                        "status": "error",  
+                    results[account_id]["countries"][country_code] = {
+                        "status": "error",
                         "message": f"No profile path configured for country: {country_code}"
                     }
                     continue
                 
-                # Set up Chrome options with the country-specific profile
+                logger.info(f"Opening profile for account {account_id}, country {country_code}: {profile_path}")
+                
+                # Set up Chrome options with the account-specific profile
                 options = Options()
                 options.add_argument(f"user-data-dir={profile_path}")
-                
-                # Get correct ChromeDriver path
-                chromedriver_path = get_correct_chromedriver_path()
+                options.add_argument("--no-first-run")
+                options.add_argument("--no-default-browser-check")
                 
                 # Launch Chrome with the profile
-                driver = webdriver.Chrome(service=ChromeService(chromedriver_path), options=options)
+                try:
+                    # Try to get the chromedriver path and fix potential path issues
+                    chromedriver_path = ChromeDriverManager().install()
+                    # Fix for macOS where it might point to wrong file
+                    if chromedriver_path.endswith('THIRD_PARTY_NOTICES.chromedriver'):
+                        chromedriver_path = chromedriver_path.replace('THIRD_PARTY_NOTICES.chromedriver', 'chromedriver')
+                    elif not chromedriver_path.endswith('chromedriver'):
+                        # Find the actual chromedriver executable in the same directory
+                        driver_dir = os.path.dirname(chromedriver_path)
+                        possible_drivers = glob.glob(os.path.join(driver_dir, '**/chromedriver'), recursive=True)
+                        if possible_drivers:
+                            chromedriver_path = possible_drivers[0]
+                    
+                    driver = webdriver.Chrome(service=ChromeService(chromedriver_path), options=options)
+                except Exception as driver_error:
+                    # Fallback: try without specifying service (use system chromedriver)
+                    logger.warning(f"ChromeDriverManager failed, trying system chromedriver: {driver_error}")
+                    driver = webdriver.Chrome(options=options)
                 
                 # Navigate to the Amazon login page for this country
                 domain = COUNTRY_DOMAINS[country_code]
                 login_url = f"https://{domain}"
                 driver.get(login_url)
                 
-                # Add result
-                results[country_code] = {
-                    "status": "success",
+                # Record successful opening
+                results[account_id]["countries"][country_code] = {
+                    "status": "opened",
                     "message": f"Opened Amazon login page for {country_code} using profile: {profile_path}",
-                    "url": login_url
+                    "url": login_url,
+                    "wait_time": "60 seconds"
                 }
                 
-                logger.info(f"Opened Amazon login for {country_code}: {login_url}")
+                total_profiles_opened += 1
                 
-                # Keep the browser open for the user to log in manually
-                # The browser will stay open until the user closes it
+                # Wait for at least 1 minute (60 seconds) before proceeding to next profile
+                logger.info(f"Waiting 60 seconds for profile {account_id}/{country_code}...")
+                time.sleep(60)
+                
+                # Close the browser after wait time
+                try:
+                    driver.quit()
+                    results[account_id]["countries"][country_code]["browser_closed"] = True
+                    logger.info(f"Closed browser for profile {account_id}/{country_code}")
+                except Exception as close_e:
+                    logger.warning(f"Failed to close browser for {account_id}/{country_code}: {close_e}")
+                    results[account_id]["countries"][country_code]["browser_closed"] = False
                 
             except Exception as e:
-                logger.error(f"Error opening login for {country_code}: {e}")
-                results[country_code] = {
+                logger.error(f"Error opening profile for {account_id}/{country_code}: {e}")
+                results[account_id]["countries"][country_code] = {
                     "status": "error",
                     "message": str(e)
                 }
         
-        return LoginResponse(
-            status="success",
-            message="Amazon login pages opened",
-            results=results
-        )
-        
-    except Exception as e:
-        logger.error(f"Error in open_amazon_login: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        # Update account status based on country results
+        country_results = results[account_id]["countries"]
+        if any(result.get("status") == "opened" for result in country_results.values()):
+            results[account_id]["status"] = "completed"
+        elif all(result.get("status") == "error" for result in country_results.values()):
+            results[account_id]["status"] = "failed"
+        else:
+            results[account_id]["status"] = "partial"
+    
+    # Return overall results
+    return {
+        "status": "success",
+        "message": f"Processed Amazon login profiles. Total profiles opened: {total_profiles_opened}",
+        "total_profiles_opened": total_profiles_opened,
+        "target_account": target_account_id,
+        "target_country": target_country,
+        "results": results
+    }
 
 @tools_router.post("/add_rabbitmq_task", response_model=TaskResponse)
 async def add_rabbitmq_task(request: AddRabbitMQTaskRequest):

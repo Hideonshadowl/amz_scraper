@@ -202,13 +202,14 @@ def create_chrome_options(country=None, headless=None):
     return options
 
 
-def create_chrome_driver(country=None, headless=None):
+def create_chrome_driver(country=None, headless=None, account_id=None):
     """
     Create a Chrome WebDriver instance with appropriate configuration.
     
     Args:
         country (str, optional): Country code for profile selection
         headless (bool, optional): Override headless mode. If None, auto-detect based on environment
+        account_id (str, optional): Account ID for multi-account support. If None, auto-select account
     
     Returns:
         webdriver.Chrome: Configured Chrome WebDriver instance, or None if initialization failed
@@ -217,6 +218,36 @@ def create_chrome_driver(country=None, headless=None):
     options = create_chrome_options(country=country, headless=headless)
     
     config = load_webdriver_config()
+    
+    # Multi-account support - get account configuration
+    account_config = None
+    selected_account_id = account_id
+    
+    try:
+        from utils.account_manager import get_account_manager
+        account_manager = get_account_manager()
+        
+        # Auto-select account if not specified
+        if selected_account_id is None:
+            selected_account_id = account_manager.get_next_account(country=country)
+            if selected_account_id:
+                logger.info(f"Auto-selected account: {selected_account_id}")
+        
+        # Get account configuration
+        if selected_account_id:
+            account_config = account_manager.get_account_config(selected_account_id)
+            if account_config:
+                logger.info(f"Using account {selected_account_id} ({account_config.get('name', 'Unknown')})")
+            else:
+                logger.warning(f"Account {selected_account_id} not found, falling back to legacy config")
+                selected_account_id = None
+        else:
+            logger.info("No account selected, using legacy configuration")
+            
+    except Exception as e:
+        logger.warning(f"Failed to initialize account manager: {e}. Using legacy configuration.")
+        selected_account_id = None
+        account_config = None
 
     try:
         # ------------------------------------------------------------
@@ -230,9 +261,19 @@ def create_chrome_driver(country=None, headless=None):
 
             if country:
                 country_upper = country.upper()
-                profile_dir_name = config['country_profiles'].get(country_upper)
-                if config['browser_profile_path'] and profile_dir_name:
-                    user_data_dir = os.path.join(config['browser_profile_path'], profile_dir_name)
+                
+                # Use account-specific profile path if available
+                if account_config and 'country_profiles' in account_config:
+                    profile_path = account_config['country_profiles'].get(country_upper)
+                    if profile_path:
+                        user_data_dir = profile_path
+                        logger.info(f"Using account-specific profile: {user_data_dir}")
+                else:
+                    # Fallback to legacy configuration
+                    profile_dir_name = config['country_profiles'].get(country_upper)
+                    if config['browser_profile_path'] and profile_dir_name:
+                        user_data_dir = os.path.join(config['browser_profile_path'], profile_dir_name)
+                        logger.info(f"Using legacy profile: {user_data_dir}")
 
             # Launch Chrome with minimal flags
             try:
@@ -264,9 +305,18 @@ def create_chrome_driver(country=None, headless=None):
                 try:
                     # default_country from config or provided country param
                     login_country = country or config.get('default_country', 'US')
-                    ensure_amazon_logged_in(driver, login_country)
+                    ensure_amazon_logged_in(driver, login_country, account_config=account_config)
                 except Exception as login_err:
                     logger.warning("Auto-login stage encountered error: %s", login_err)
+
+                # Mark account as used (if account manager is available)
+                if selected_account_id:
+                    try:
+                        account_manager.mark_account_used(selected_account_id, f"webdriver_{int(time.time())}")
+                        # Store account ID on driver instance for later tracking
+                        driver._account_id = selected_account_id
+                    except Exception as e:
+                        logger.warning(f"Failed to mark account {selected_account_id} as used: {e}")
 
                 return driver
 
@@ -397,9 +447,18 @@ def create_chrome_driver(country=None, headless=None):
         try:
             # default_country from config or provided country param
             login_country = country or config.get('default_country', 'US')
-            ensure_amazon_logged_in(driver, login_country)
+            ensure_amazon_logged_in(driver, login_country, account_config=account_config)
         except Exception as e:
             logger.warning("ensure_amazon_logged_in failed: %s", e)
+        
+        # Mark account as used (if account manager is available)
+        if selected_account_id:
+            try:
+                account_manager.mark_account_used(selected_account_id, f"webdriver_{int(time.time())}")
+                # Store account ID on driver instance for later tracking
+                driver._account_id = selected_account_id
+            except Exception as e:
+                logger.warning(f"Failed to mark account {selected_account_id} as used: {e}")
         
         return driver
     
@@ -793,11 +852,88 @@ def _launch_native_chrome(user_data_dir: Optional[str] = None, profile_dir: Opti
     return proc, port
 
 
-def _get_login_credentials():
-    """Return (email, password) from env vars or default hard-coded values."""
-    email = os.getenv('AMAZON_EMAIL', 'victor.cogent@gmail.com')
-    password = os.getenv('AMAZON_PASSWORD', 'AAaa!!22')
-    return email, password
+def _get_login_credentials(account_config=None):
+    """Return (email, password) from account config, env vars or default hard-coded values.
+    
+    Args:
+        account_config: Account configuration dictionary. If provided, uses login credentials from this config.
+    
+    Returns:
+        tuple: (email, password) for Amazon login
+    """
+    # First priority: account-specific credentials
+    if account_config and 'login' in account_config:
+        login_info = account_config['login']
+        email = login_info.get('email')
+        password = login_info.get('password')
+        if email and password:
+            logger.debug(f"Using account-specific credentials for {email}")
+            return email, password
+    
+    # Second priority: environment variables
+    email = os.getenv('AMAZON_EMAIL')
+    password = os.getenv('AMAZON_PASSWORD')
+    if email and password:
+        logger.debug(f"Using environment credentials for {email}")
+        return email, password
+    
+    # Third priority: config file (legacy)
+    try:
+        config = load_webdriver_config()
+        amazon_login = config.get('amazon_login', {})
+        email = amazon_login.get('email')
+        password = amazon_login.get('password')
+        if email and password:
+            logger.debug(f"Using config file credentials for {email}")
+            return email, password
+    except Exception as e:
+        logger.warning(f"Failed to load credentials from config: {e}")
+    
+    # Final fallback: default hard-coded values (for development)
+    logger.warning("Using default fallback credentials")
+    return 'victor.cogent@gmail.com', 'AAaa!!22'
+
+
+def mark_account_task_completed(account_id, task_id, success=True, response_time=None, error_message=None):
+    """Mark a task as completed for account tracking.
+    
+    Args:
+        account_id: Account ID used for the task
+        task_id: Unique task identifier
+        success: Whether the task was successful
+        response_time: Task execution time in seconds
+        error_message: Error message if task failed
+    """
+    if not account_id:
+        return
+        
+    try:
+        from utils.account_manager import get_account_manager
+        account_manager = get_account_manager()
+        account_manager.mark_task_completed(
+            account_id=account_id,
+            task_id=task_id,
+            success=success,
+            response_time=response_time,
+            error_message=error_message
+        )
+    except Exception as e:
+        logger.warning(f"Failed to mark task completion for account {account_id}: {e}")
+
+
+def get_account_from_driver(driver):
+    """Extract account ID from driver instance if available.
+    
+    Args:
+        driver: WebDriver instance
+        
+    Returns:
+        str or None: Account ID if available
+    """
+    try:
+        return getattr(driver, '_account_id', None)
+    except:
+        return None
 
 
 def _is_signed_in(driver):
@@ -814,11 +950,16 @@ def _is_signed_in(driver):
         return not ('/ap/signin' in driver.current_url)
 
 
-def _amazon_login(driver, country='US'):
+def _amazon_login(driver, country='US', account_config=None):
     """Attempt to log in to Amazon using stored credentials.
     Returns True on (assumed) success, False otherwise.
+    
+    Args:
+        driver: WebDriver instance
+        country: Country code
+        account_config: Account configuration for multi-account support
     """
-    email, password = _get_login_credentials()
+    email, password = _get_login_credentials(account_config=account_config)
     domain = _AMAZON_LOGIN_DOMAINS.get(country.upper(), 'www.amazon.com')
     login_url = f"https://{domain}/ap/signin"
 
@@ -850,9 +991,14 @@ def _amazon_login(driver, country='US'):
         return False
 
 
-def ensure_amazon_logged_in(driver, country='US'):
+def ensure_amazon_logged_in(driver, country='US', account_config=None):
     """Ensure the driver has an authenticated Amazon session.
     This is safe to call multiple times.
+    
+    Args:
+        driver: WebDriver instance
+        country: Country code for Amazon domain
+        account_config: Account configuration for multi-account support
     """
     try:
         # 1) Navigate to country-specific Amazon homepage
@@ -869,7 +1015,7 @@ def ensure_amazon_logged_in(driver, country='US'):
             return True
 
         # 3) Perform login flow if needed
-        return _amazon_login(driver, country)
+        return _amazon_login(driver, country, account_config=account_config)
     except Exception as e:
         logger.warning("ensure_amazon_logged_in failed: %s", e)
         return False 

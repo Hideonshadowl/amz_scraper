@@ -649,18 +649,22 @@ def extract_badge_info(driver, asin):
     return badge_info
 
 
-def _init_chrome_driver_for_country(country: str):
+def _init_chrome_driver_for_country(country: str, account_id: str = None):
     """Initialise a Selenium Chrome WebDriver for the given country profile.
 
     This helper encapsulates the logic that was previously repeated in
     ``scrape_asin_async`` so that we can reuse the same driver instance when
     scraping multiple ASINs for the same country.
+    
+    Args:
+        country: Country code
+        account_id: Account ID for multi-account support
     """
     # Validate and normalize country
     country = validate_country(country)
     
-    # Use centralized WebDriver creation
-    driver = create_chrome_driver(country=country)
+    # Use centralized WebDriver creation with account support
+    driver = create_chrome_driver(country=country, account_id=account_id)
     if driver:
         logger.info(f"WebDriver initialised successfully for country {country} (shared instance)")
     else:
@@ -943,12 +947,21 @@ def scrape_asin(asin, country='US', category=None):
             pass
 
 
-def scrape_multiple_asins(asins, country='US', category=None, save_to_db=True, task_id=None):
-    """Synchronously scrape multiple ASINs using a shared driver (single thread)."""
+def scrape_multiple_asins(asins, country='US', category=None, save_to_db=True, task_id=None, account_id=None):
+    """Synchronously scrape multiple ASINs using a shared driver (single thread).
+    
+    Args:
+        asins: List of ASINs to scrape
+        country: Country code
+        category: Product category
+        save_to_db: Whether to save to database
+        task_id: Task identifier
+        account_id: Account ID for multi-account support
+    """
     results = {}
     country = validate_country(country)
 
-    driver = _init_chrome_driver_for_country(country)
+    driver = _init_chrome_driver_for_country(country, account_id=account_id)
     if driver is None:
         logger.error("Failed to initialise WebDriver for country %s", country)
         return {asin: None for asin in asins}

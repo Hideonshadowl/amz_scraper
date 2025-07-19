@@ -194,6 +194,30 @@ class TaskRegistry:
             product_category = kwargs.get('product_category')
             logger.info(f"Processing ASIN info scraping with product_category: {product_category}")
             
+            # Multi-account support - select account if not specified
+            account_id = kwargs.get('account_id')
+            if not account_id:
+                try:
+                    from utils.account_manager import get_account_manager
+                    account_manager = get_account_manager()
+                    
+                    # Use the first country for account selection
+                    primary_country = countries[0] if countries else None
+                    account_id = account_manager.get_next_account(
+                        country=primary_country,
+                        task_metadata=kwargs
+                    )
+                    
+                    if account_id:
+                        logger.info(f"Auto-selected account {account_id} for ASIN info scraping")
+                        kwargs['account_id'] = account_id
+                    else:
+                        logger.warning("No available account for ASIN info scraping")
+                        
+                except Exception as e:
+                    logger.warning(f"Failed to auto-select account: {e}")
+                    account_id = None
+            
             scrapedProducts = []
             errors = []
             start_time = datetime.now()
@@ -211,7 +235,13 @@ class TaskRegistry:
                     # Use the optimized scrape_multiple_asins function
                     from service.amazon_asin_service import scrape_multiple_asins
                     task_id = kwargs.get('task_id')
-                    results = scrape_multiple_asins(country_asins, country=country, category=product_category, task_id=task_id)
+                    results = scrape_multiple_asins(
+                        country_asins, 
+                        country=country, 
+                        category=product_category, 
+                        task_id=task_id,
+                        account_id=account_id
+                    )
                 
                     # Process results and create success/error entries
                     for asin in country_asins:

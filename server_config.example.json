@@ -1,0 +1,78 @@
+{
+  "amazon_accounts": {
+    "account_1": {
+      "enabled": true,
+      "name": "Primary Account",
+      "login": {
+        "email": "your_email@example.com",
+        "password": "<your_password>"
+      },
+      "country_profiles": {
+        "US": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/us",
+        "CA": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/ca",
+        "UK": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/uk",
+        "DE": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/de",
+        "FR": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/fr",
+        "IT": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/it",
+        "ES": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/es"
+      },
+      "proxy": {
+        "enabled": true,
+        "proxy_name": "aliyun_external_proxy"
+      },
+      "login_state_storage": {
+        "local_path": "./login_states/account1",
+        "cloud_path": "/opt/yuwen-scrawler/login_states/account1",
+        "state_files": {
+          "US": "amazon_state_us.json",
+          "CA": "amazon_state_ca.json",
+          "UK": "amazon_state_uk.json",
+          "DE": "amazon_state_de.json",
+          "FR": "amazon_state_fr.json",
+          "IT": "amazon_state_it.json",
+          "ES": "amazon_state_es.json"
+        }
+      }
+    },
+    "account_2": {
+      "enabled": false,
+      "name": "Secondary Account",
+      "login": {
+        "email": "account2@example.com",
+        "password": "password2"
+      },
+      "country_profiles": {
+        "US": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/us",
+        "CA": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/ca",
+        "UK": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/uk",
+        "DE": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/de",
+        "FR": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/fr",
+        "IT": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/it",
+        "ES": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/es"
+      },
+      "proxy": {
+        "enabled": false
+      },
+      "login_state_storage": {
+        "local_path": "./login_states/account2",
+        "cloud_path": "/opt/yuwen-scrawler/login_states/account2",
+        "state_files": {
+          "US": "amazon_state_us.json",
+          "CA": "amazon_state_ca.json",
+          "UK": "amazon_state_uk.json",
+          "DE": "amazon_state_de.json",
+          "FR": "amazon_state_fr.json",
+          "IT": "amazon_state_it.json",
+          "ES": "amazon_state_es.json"
+        }
+      }
+    }
+  },
+  "account_rotation": {
+    "strategy": "round_robin",
+    "enabled": true,
+    "max_tasks_per_account": 100,
+    "cooldown_minutes": 30,
+    "health_check_interval": 300
+  }
+}
