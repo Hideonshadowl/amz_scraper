@@ -66,7 +66,7 @@ app.include_router(monitor_router)
 # Load configuration
 def load_config(config_file='server_config.json'):
     """加载配置文件"""
-    config_path = project_root / config_file
+    config_path = project_root / 'config' / config_file
     if config_path.exists():
         with open(config_path, 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -195,11 +195,11 @@ async def startup_event():
     
     # Create necessary directories
     directories = [
-        'logs',
-        'backup',
-        'backup/asin',
-        'backup/search', 
-        'backup/bsr'
+        'data/logs',
+        'data/backup',
+        'data/backup/asin',
+        'data/backup/search', 
+        'data/backup/bsr'
     ]
     
     for directory in directories:

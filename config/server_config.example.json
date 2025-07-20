@@ -21,7 +21,7 @@
         "proxy_name": "aliyun_external_proxy"
       },
       "login_state_storage": {
-        "local_path": "./login_states/account1",
+        "local_path": "./data/login_states/account1",
         "cloud_path": "/opt/yuwen-scrawler/login_states/account1",
         "state_files": {
           "US": "amazon_state_us.json",
@@ -54,7 +54,7 @@
         "enabled": false
       },
       "login_state_storage": {
-        "local_path": "./login_states/account2",
+        "local_path": "./data/login_states/account2",
         "cloud_path": "/opt/yuwen-scrawler/login_states/account2",
         "state_files": {
           "US": "amazon_state_us.json",

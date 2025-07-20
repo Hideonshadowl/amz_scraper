@@ -862,7 +862,7 @@ def scrape_review_page_summary(asins: list, country: str = None, task_id: str = 
                                 "rating": rating_number,
                                 "rating_text": review_rating or "",
                                 "review_date": clean_date,
-                                "review_text": review_text[:500] if review_text else "",  # Limit text length
+                                "review_text": review_text if review_text else "",  # Limit text length
                                 "review_text_full_length": len(review_text) if review_text else 0,
                                 "is_foreign_review": is_foreign_review,
                                 "helpful_count": helpful_count,

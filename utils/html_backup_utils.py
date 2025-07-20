@@ -19,7 +19,7 @@ class HtmlBackupManager:
     Manager class for HTML backup operations including cleaning, storage, and compression.
     """
     
-    def __init__(self, config_path: str = 'server_config.json'):
+    def __init__(self, config_path: str = 'config/server_config.json'):
         """
         Initialize the HTML backup manager with configuration.
         
@@ -28,7 +28,7 @@ class HtmlBackupManager:
         """
         self.config = self._load_config(config_path)
         self.backup_enabled = self.config.get('html_backup', {}).get('enabled', False)
-        self.backup_path = self.config.get('html_backup', {}).get('local_backup_path', './backup')
+        self.backup_path = self.config.get('html_backup', {}).get('local_backup_path', './data/backup')
         self.remove_scripts_styles = self.config.get('html_backup', {}).get('remove_scripts_and_styles', True)
         self.categories = self.config.get('html_backup', {}).get('categories', {})
         

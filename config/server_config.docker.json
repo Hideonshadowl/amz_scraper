@@ -1,0 +1,118 @@
+{
+  "SERVER_ROLES": ["SCRAPE_SERVER", "LISTING_SCRAPE_SERVER", "REVIEW_SUMMARY_SERVER"],
+  "browser_profile_path": "/opt/yuwen-scrawler/chrome_profiles",
+  "default_country": "US",
+  "country_profiles": {
+    "US": "/opt/yuwen-scrawler/chrome_profiles/us",
+    "CA": "/opt/yuwen-scrawler/chrome_profiles/ca",
+    "UK": "/opt/yuwen-scrawler/chrome_profiles/uk",
+    "DE": "/opt/yuwen-scrawler/chrome_profiles/de",
+    "FR": "/opt/yuwen-scrawler/chrome_profiles/fr",
+    "IT": "/opt/yuwen-scrawler/chrome_profiles/it",
+    "ES": "/opt/yuwen-scrawler/chrome_profiles/es"
+  },
+  "amazon_login": {
+    "email": "your_email@example.com",
+    "password": "<your_password>",
+    "login_state_storage": {
+      "local_path": "./login_states",
+      "cloud_path": "/opt/yuwen-scrawler/login_states",
+      "state_files": {
+        "US": "amazon_state_us.json",
+        "CA": "amazon_state_ca.json",
+        "UK": "amazon_state_uk.json",
+        "DE": "amazon_state_de.json",
+        "FR": "amazon_state_fr.json",
+        "IT": "amazon_state_it.json",
+        "ES": "amazon_state_es.json"
+      }
+    },
+    "auto_login_check": {
+      "enabled": true,
+      "retry_attempts": 3,
+      "retry_delay_seconds": 5
+    }
+  },
+  "feishu": {
+    "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/<your_webhook_token>",
+    "enabled": true
+  },
+  "html_backup": {
+    "enabled": true,
+    "local_backup_path": "./backup",
+    "remove_scripts_and_styles": true,
+    "compress_and_upload_interval_days": 1,
+    "categories": {
+      "asin": "asin",
+      "search": "search", 
+      "bsr": "bsr"
+    }
+  },
+  "aws_s3": {
+    "enabled": true,
+    "bucket_name": "html-archive-backup",
+    "region": "us-east-2",
+    "access_key_id": "<your_access_key_id>",
+    "secret_access_key": "<your_secret_access_key>",
+    "storage_class": "DEEP_ARCHIVE",
+    "backup_prefix": "html-backups/"
+  },
+  "task_monitor": {
+    "screenshot": {
+      "max_per_task": 1,
+      "enabled": true,
+      "quality": 85,
+      "max_width": 1200
+    },
+    "data_retention_days": 7
+  },
+  "rabbitmq": {
+    "host": "your-rabbitmq-host",
+    "port": 5672,
+    "username": "your-rabbitmq-username",
+    "password": "your-rabbitmq-password",
+    "vhost": "scraping",
+    "queue_name": "data_scraping_queue_backup",
+    "high_priority_queue_name": "high_priority_scraping_queue",
+    "ssl_port": 5671,
+    "use_ssl": false
+  },
+  "worker_heartbeat": {
+    "master_server_url": "http://<your-ip>:8000",
+    "heartbeat_interval": 60,
+    "worker_timeout": 180
+  },
+  "proxy_config": {
+    "strategy": "none",
+    "health_check": {
+      "enabled": true,
+      "interval_minutes": 30,
+      "timeout_seconds": 10,
+      "retry_count": 3
+    },
+    "proxies": [
+      {
+        "name": "aliyun_external_proxy",
+        "type": "http",
+        "host": "<your-ip>",
+        "port": 8888,
+        "username": null,
+        "password": null,
+        "country": "CN",
+        "active": true,
+        "_note": "阿里云自建代理 - 阿里云外网代理"
+      }
+    ],
+    "country_mapping": {
+      "CN": [
+        "aliyun_external_proxy"
+      ],
+      "US": [
+        "aliyun_external_proxy"
+      ],
+      "UK": [
+        "aliyun_external_proxy"
+      ]
+    }
+  }
+} 
