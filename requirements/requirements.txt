@@ -3,6 +3,7 @@
 
 # Web scraping core dependencies
 selenium==4.15.0
+selenium-wire==5.1.0
 webdriver-manager==4.0.1
 undetected-chromedriver==3.5.4
 beautifulsoup4==4.12.2

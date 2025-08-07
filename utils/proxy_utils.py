@@ -16,7 +16,7 @@ import time
 import logging
 import requests
 import socket
-from typing import Dict, List, Optional, Union, Tuple
+from typing import Dict, List, Optional, Union, Tuple, Any
 from urllib.parse import urlparse
 from dataclasses import dataclass
 from enum import Enum
@@ -386,6 +386,52 @@ class ProxyManager:
             stats['proxy_details'].append(proxy_info)
         
         return stats
+    
+    def get_proxy_by_name(self, proxy_name: str) -> Optional[ProxyConfig]:
+        """
+        根据代理名称获取代理配置
+        
+        Args:
+            proxy_name: 代理名称
+            
+        Returns:
+            代理配置或None
+        """
+        with self._lock:
+            for proxy in self.proxies:
+                if proxy.name == proxy_name and proxy.is_active:
+                    logger.info(f"Found proxy by name: {proxy_name} ({proxy.host}:{proxy.port})")
+                    return proxy
+            
+            logger.warning(f"Proxy not found or inactive: {proxy_name}")
+            return None
+    
+    def get_proxy_for_account(self, account_config: Dict[str, Any], country: str = None) -> Optional[ProxyConfig]:
+        """
+        根据账户配置获取代理
+        
+        Args:
+            account_config: 账户配置
+            country: 国家代码
+            
+        Returns:
+            代理配置或None
+        """
+        if not account_config:
+            return None
+            
+        proxy_config = account_config.get('proxy', {})
+        if not proxy_config.get('enabled', False):
+            logger.info("Proxy disabled for this account")
+            return None
+            
+        proxy_name = proxy_config.get('proxy_name')
+        if proxy_name:
+            return self.get_proxy_by_name(proxy_name)
+        else:
+            # 如果没有指定代理名称，使用全局策略
+            logger.info("No specific proxy name, using global strategy")
+            return self.get_proxy_for_country(country)
 
 
 # 全局代理管理器实例
@@ -414,6 +460,83 @@ def get_proxy_for_webdriver(country: str = None) -> Optional[ProxyConfig]:
     return manager.get_proxy_for_country(country)
 
 
+def create_proxy_extension(proxy: ProxyConfig) -> str:
+    """
+    创建Chrome代理扩展来处理代理认证
+    
+    Args:
+        proxy: 代理配置
+        
+    Returns:
+        扩展目录路径
+    """
+    import tempfile
+    import json
+    import os
+    
+    # 创建临时目录
+    extension_dir = tempfile.mkdtemp(prefix='chrome_proxy_ext_')
+    
+    # manifest.json
+    manifest = {
+        "version": "1.0.0",
+        "manifest_version": 2,
+        "name": "Proxy Extension",
+        "permissions": [
+            "proxy",
+            "tabs",
+            "unlimitedStorage",
+            "storage",
+            "<all_urls>",
+            "webRequest",
+            "webRequestBlocking"
+        ],
+        "background": {"scripts": ["background.js"], "persistent": True},
+        "minimum_chrome_version": "22.0.0"
+    }
+    
+    with open(os.path.join(extension_dir, 'manifest.json'), 'w') as f:
+        json.dump(manifest, f)
+    
+    # background.js
+    background_js = f"""
+var config = {{
+    mode: "fixed_servers",
+    rules: {{
+        singleProxy: {{
+            scheme: "http",
+            host: "{proxy.host}",
+            port: parseInt("{proxy.port}")
+        }},
+        bypassList: ["localhost"]
+    }}
+}};
+
+chrome.proxy.settings.set({{value: config, scope: "regular"}}, function() {{}});
+
+function callbackFn(details) {{
+    return {{
+        authCredentials: {{
+            username: "{proxy.username}",
+            password: "{proxy.password}"
+        }}
+    }};
+}}
+
+chrome.webRequest.onAuthRequired.addListener(
+    callbackFn,
+    {{urls: ["<all_urls>"]}},
+    ['blocking']
+);
+"""
+    
+    with open(os.path.join(extension_dir, 'background.js'), 'w') as f:
+        f.write(background_js)
+    
+    logger.info(f"创建代理扩展目录: {extension_dir}")
+    return extension_dir
+
+
 def add_proxy_to_chrome_options(options, proxy: ProxyConfig):
     """
     将代理配置添加到Chrome选项中
@@ -426,11 +549,22 @@ def add_proxy_to_chrome_options(options, proxy: ProxyConfig):
         return options
     
     try:
-        proxy_args = proxy.to_chrome_proxy_args()
-        for arg in proxy_args:
-            options.add_argument(arg)
-        
-        logger.info(f"已添加代理到Chrome选项: {proxy.name} ({proxy.host}:{proxy.port})")
+        if proxy.username and proxy.password:
+            # 有认证信息，使用扩展方式
+            extension_dir = create_proxy_extension(proxy)
+            options.add_argument(f'--load-extension={extension_dir}')
+            logger.info(f"已添加代理扩展到Chrome选项: {proxy.name} ({proxy.host}:{proxy.port})")
+            
+            # 将扩展目录存储到options中，以便后续清理
+            if not hasattr(options, '_proxy_extension_dirs'):
+                options._proxy_extension_dirs = []
+            options._proxy_extension_dirs.append(extension_dir)
+        else:
+            # 无认证信息，使用命令行参数
+            proxy_args = proxy.to_chrome_proxy_args()
+            for arg in proxy_args:
+                options.add_argument(arg)
+            logger.info(f"已添加代理到Chrome选项: {proxy.name} ({proxy.host}:{proxy.port})")
         
     except Exception as e:
         logger.error(f"添加代理到Chrome选项失败: {e}")

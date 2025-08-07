@@ -14,7 +14,7 @@ from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service as ChromeService
 from webdriver_manager.chrome import ChromeDriverManager
-from typing import Optional
+from typing import Optional, Dict, Any
 from selenium.webdriver.common.by import By
 from utils.throttle_utils import humanized_sleep
 
@@ -25,6 +25,14 @@ try:
     _uc_available = True
 except ImportError:
     _uc_available = False
+
+# Attempt to import selenium-wire for proxy authentication support
+# If unavailable, will fall back to standard proxy handling
+try:
+    from seleniumwire import webdriver as seleniumwire_webdriver
+    _selenium_wire_available = True
+except ImportError:
+    _selenium_wire_available = False
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -219,7 +227,7 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
     
     config = load_webdriver_config()
     
-    # Multi-account support - get account configuration
+    # Account management
     account_config = None
     selected_account_id = account_id
     
@@ -249,7 +257,101 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
         selected_account_id = None
         account_config = None
 
+    # Apply account-specific proxy configuration
+    proxy_config = None
+    use_selenium_wire = False
+    seleniumwire_options = None
+    
     try:
+        if account_config:
+            from utils.proxy_utils import get_proxy_manager, add_proxy_to_chrome_options
+            proxy_manager = get_proxy_manager()
+            proxy_config = proxy_manager.get_proxy_for_account(account_config, country)
+            
+            if proxy_config:
+                # Check if proxy needs authentication and selenium-wire is available
+                if proxy_config.username and proxy_config.password and _selenium_wire_available:
+                    use_selenium_wire = True
+                    seleniumwire_options = {
+                        "proxy": {
+                            "http": f"http://{proxy_config.username}:{proxy_config.password}@{proxy_config.host}:{proxy_config.port}",
+                            "https": f"http://{proxy_config.username}:{proxy_config.password}@{proxy_config.host}:{proxy_config.port}",
+                            "no_proxy": "localhost,127.0.0.1"
+                        }
+                    }
+                    logger.info(f"Using selenium-wire for authenticated proxy {proxy_config.name} for account {selected_account_id}")
+                else:
+                    # Fallback to standard proxy handling
+                    options = add_proxy_to_chrome_options(options, proxy_config)
+                    logger.info(f"Applied standard proxy {proxy_config.name} for account {selected_account_id}")
+            else:
+                logger.info(f"No proxy configured for account {selected_account_id}")
+        else:
+            # Fallback to global proxy strategy if no account config
+            from utils.proxy_utils import get_proxy_for_webdriver, add_proxy_to_chrome_options
+            proxy_config = get_proxy_for_webdriver(country)
+            if proxy_config:
+                # Check if proxy needs authentication and selenium-wire is available
+                if proxy_config.username and proxy_config.password and _selenium_wire_available:
+                    use_selenium_wire = True
+                    seleniumwire_options = {
+                        "proxy": {
+                            "http": f"http://{proxy_config.username}:{proxy_config.password}@{proxy_config.host}:{proxy_config.port}",
+                            "https": f"http://{proxy_config.username}:{proxy_config.password}@{proxy_config.host}:{proxy_config.port}",
+                            "no_proxy": "localhost,127.0.0.1"
+                        }
+                    }
+                    logger.info(f"Using selenium-wire for authenticated global proxy {proxy_config.name}")
+                else:
+                    options = add_proxy_to_chrome_options(options, proxy_config)
+                    logger.info(f"Applied global proxy {proxy_config.name}")
+                
+    except Exception as e:
+        logger.warning(f"Failed to apply proxy configuration: {e}")
+        use_selenium_wire = False
+        seleniumwire_options = None
+
+    try:
+        # ------------------------------------------------------------
+        # 0) Use selenium-wire if proxy authentication is needed
+        # ------------------------------------------------------------
+        
+        if use_selenium_wire:
+            # Use selenium-wire for proxy authentication (highest priority)
+            try:
+                driver = seleniumwire_webdriver.Chrome(options=options, seleniumwire_options=seleniumwire_options)
+                logger.info("Successfully created selenium-wire Chrome driver with authenticated proxy")
+                
+                # Apply stealth tweaks
+                _apply_stealth_settings(
+                    driver,
+                    user_agent=(
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+                    ),
+                )
+                
+                # --- Optional Amazon auto-login ---
+                try:
+                    login_country = country or config.get('default_country', 'US')
+                    ensure_amazon_logged_in(driver, login_country, account_config=account_config)
+                except Exception as e:
+                    logger.warning("ensure_amazon_logged_in failed: %s", e)
+                
+                # Mark account as used (if account manager is available)
+                if selected_account_id:
+                    try:
+                        account_manager.mark_account_used(selected_account_id, f"webdriver_{int(time.time())}")
+                        driver._account_id = selected_account_id
+                    except Exception as e:
+                        logger.warning(f"Failed to mark account {selected_account_id} as used: {e}")
+                
+                return driver
+                
+            except Exception as wire_error:
+                logger.warning(f"Selenium-wire Chrome driver failed: {wire_error}")
+                # Continue to other fallbacks
+        
         # ------------------------------------------------------------
         # 1) Attempt native minimal-flag launch (non-Docker only)
         # ------------------------------------------------------------
@@ -408,9 +510,13 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                     # For other errors, just re-raise
                     raise uc_error
             
-            # Store temp directory for cleanup if it was created
-            if 'temp_user_data_dir' in locals():
-                driver._temp_user_data_dir = temp_user_data_dir
+                    # Store temp directory for cleanup if it was created
+        if 'temp_user_data_dir' in locals():
+            driver._temp_user_data_dir = temp_user_data_dir
+        
+        # Store proxy extension directories for cleanup if they exist
+        if hasattr(options, '_proxy_extension_dirs'):
+            driver._proxy_extension_dirs = options._proxy_extension_dirs
         else:
             if environment == 'docker':
                 # In Docker, use the system chromium/chrome
@@ -567,6 +673,18 @@ def cleanup_webdriver(driver):
                     logger.info(f"Cleaned up temporary user data directory: {temp_user_data_dir}")
                 except Exception as cleanup_error:
                     logger.warning(f"Failed to cleanup temporary directory {temp_user_data_dir}: {cleanup_error}")
+
+            # Clean up proxy extension directories if they exist
+            proxy_extension_dirs = getattr(driver, "_proxy_extension_dirs", None)
+            if proxy_extension_dirs:
+                for extension_dir in proxy_extension_dirs:
+                    if os.path.exists(extension_dir):
+                        try:
+                            import shutil
+                            shutil.rmtree(extension_dir)
+                            logger.info(f"Cleaned up proxy extension directory: {extension_dir}")
+                        except Exception as cleanup_error:
+                            logger.warning(f"Failed to cleanup proxy extension directory {extension_dir}: {cleanup_error}")
 
             logger.info("WebDriver cleaned up successfully")
         except Exception as e:
