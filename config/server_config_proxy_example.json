@@ -94,9 +94,9 @@
     }
   },
   "aws_s3": {
-    "enabled": true,
-    "bucket_name": "html-archive-backup",
-    "region": "us-east-2",
+    "enabled": false,
+    "bucket_name": "your-bucket-name",
+    "region": "us-east-1",
     "access_key_id": "<your_access_key_id>",
     "secret_access_key": "<your_secret_access_key>",
     "storage_class": "DEEP_ARCHIVE",
@@ -107,7 +107,7 @@
     "port": 5672,
     "username": "your-rabbitmq-username",
     "password": "your-rabbitmq-password",
-    "vhost": "scraping",
+    "vhost": "/",
     "queue_name": "data_scraping_queue",
     "high_priority_queue_name": "high_priority_scraping_queue",
     "ssl_port": 5671,

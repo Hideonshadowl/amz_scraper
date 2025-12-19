@@ -20,6 +20,13 @@ if project_root not in sys.path:
 import yuwen_scraper
 from yuwen_scraper.exceptions import ScraperError
 
+# 全局配置：是否使用无头模式（不显示浏览器界面）
+HEADLESS_MODE = False  # 设为 False 可以看到浏览器界面
+
+# 结果文件保存目录
+RESULT_DIR = os.path.join(project_root, 'result_docs')
+os.makedirs(RESULT_DIR, exist_ok=True)  # 自动创建目录
+
 
 def example_get_listing():
     """示例：获取商品详情"""
@@ -29,12 +36,13 @@ def example_get_listing():
     
     try:
         # 获取一个耳机产品的详情
-        asin = "B08N5WRWNW"  # 示例ASIN
+        asin = "B081ZY1LHV"  # 示例ASIN
         print(f"正在获取ASIN {asin} 的商品详情...")
         
         listing_data = yuwen_scraper.get_listing(
             asin=asin,
-            country="US"
+            country="US",
+            headless=HEADLESS_MODE
         )
         
         print(f"✅ 成功获取商品详情:")
@@ -47,9 +55,10 @@ def example_get_listing():
         print(f"  库存状态: {listing_data.get('availability', 'N/A')}")
         
         # 保存结果
-        with open(f"listing_{asin}.json", 'w', encoding='utf-8') as f:
+        result_file = os.path.join(RESULT_DIR, f"listing_{asin}.json")
+        with open(result_file, 'w', encoding='utf-8') as f:
             json.dump(listing_data, f, ensure_ascii=False, indent=2, default=str)
-        print(f"📁 结果已保存到 listing_{asin}.json")
+        print(f"📁 结果已保存到 {result_file}")
         
     except ScraperError as e:
         print(f"❌ 爬取错误: {e}")
@@ -64,13 +73,14 @@ def example_get_reviews():
     print("=" * 60)
     
     try:
-        asin = "B08N5WRWNW"  # 示例ASIN
+        asin = "B0DS92YKZL"  # 示例ASIN（与商品详情使用相同的有效ASIN）
         print(f"正在获取ASIN {asin} 的评论数据...")
         
         reviews_data = yuwen_scraper.get_reviews(
             asin=asin,
             country="US",
-            max_pages=3  # 限制页数以节省时间
+            max_pages=3,  # 限制页数以节省时间
+            headless=HEADLESS_MODE
         )
         
         print(f"✅ 成功获取评论数据:")
@@ -91,9 +101,10 @@ def example_get_reviews():
                 print()
         
         # 保存结果
-        with open(f"reviews_{asin}.json", 'w', encoding='utf-8') as f:
+        result_file = os.path.join(RESULT_DIR, f"reviews_{asin}.json")
+        with open(result_file, 'w', encoding='utf-8') as f:
             json.dump(reviews_data, f, ensure_ascii=False, indent=2, default=str)
-        print(f"📁 结果已保存到 reviews_{asin}.json")
+        print(f"📁 结果已保存到 {result_file}")
         
     except ScraperError as e:
         print(f"❌ 爬取错误: {e}")
@@ -114,7 +125,8 @@ def example_get_bsr():
         bsr_data = yuwen_scraper.get_bsr(
             category_id=category_id,
             country="US",
-            max_pages=1  # 限制页数
+            max_pages=1,  # 限制页数
+            headless=HEADLESS_MODE
         )
         
         print(f"✅ 成功获取BSR数据:")
@@ -136,9 +148,10 @@ def example_get_bsr():
                 print()
         
         # 保存结果
-        with open(f"bsr_{category_id}.json", 'w', encoding='utf-8') as f:
+        result_file = os.path.join(RESULT_DIR, f"bsr_{category_id}.json")
+        with open(result_file, 'w', encoding='utf-8') as f:
             json.dump(bsr_data, f, ensure_ascii=False, indent=2, default=str)
-        print(f"📁 结果已保存到 bsr_{category_id}.json")
+        print(f"📁 结果已保存到 {result_file}")
         
     except ScraperError as e:
         print(f"❌ 爬取错误: {e}")
@@ -159,7 +172,8 @@ def example_get_search_ranking():
         search_data = yuwen_scraper.get_search_ranking(
             keyword=keyword,
             country="US",
-            max_pages=2  # 限制页数
+            max_pages=2,  # 限制页数
+            headless=HEADLESS_MODE
         )
         
         print(f"✅ 成功获取搜索排名:")
@@ -182,9 +196,10 @@ def example_get_search_ranking():
         
         # 保存结果
         keyword_safe = keyword.replace(' ', '_')
-        with open(f"search_{keyword_safe}.json", 'w', encoding='utf-8') as f:
+        result_file = os.path.join(RESULT_DIR, f"search_{keyword_safe}.json")
+        with open(result_file, 'w', encoding='utf-8') as f:
             json.dump(search_data, f, ensure_ascii=False, indent=2, default=str)
-        print(f"📁 结果已保存到 search_{keyword_safe}.json")
+        print(f"📁 结果已保存到 {result_file}")
         
     except ScraperError as e:
         print(f"❌ 爬取错误: {e}")
@@ -244,4 +259,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main() 
+    main()   

@@ -143,18 +143,23 @@ def load_webdriver_config():
     return config
 
 
-def create_chrome_options(country=None, headless=None):
+def create_chrome_options(country=None, headless=None, use_uc=False):
     """
     Create Chrome options with appropriate settings for environment and country.
     
     Args:
         country (str, optional): Country code for profile selection
         headless (bool, optional): Override headless mode. If None, auto-detect based on environment
+        use_uc (bool): Whether to use undetected_chromedriver options (uc.ChromeOptions)
     
     Returns:
         Options: Configured Chrome options
     """
-    options = Options()
+    # Use uc.ChromeOptions for undetected_chromedriver, otherwise use standard Options
+    if use_uc and _uc_available:
+        options = uc.ChromeOptions()
+    else:
+        options = Options()
     environment = detect_environment()
     config = load_webdriver_config()
     
@@ -162,8 +167,8 @@ def create_chrome_options(country=None, headless=None):
     if headless is None:
         headless = (environment == 'docker')
     
-    # if headless:
-    #     options.add_argument('--headless')
+    if headless:
+        options.add_argument('--headless=new')
     
     # Environment-specific options
     if environment == 'docker':
@@ -223,7 +228,16 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
         webdriver.Chrome: Configured Chrome WebDriver instance, or None if initialization failed
     """
     environment = detect_environment()
-    options = create_chrome_options(country=country, headless=headless)
+    
+    # Resolve headless mode: if None, only use headless in docker environment
+    # If explicitly set to True/False, respect that value
+    if headless is None:
+        headless = (environment == 'docker')
+    
+    # Determine if we should use undetected_chromedriver
+    use_uc = (environment != 'docker' and _uc_available)
+    
+    options = create_chrome_options(country=country, headless=headless, use_uc=use_uc)
     
     config = load_webdriver_config()
     
@@ -353,10 +367,11 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                 # Continue to other fallbacks
         
         # ------------------------------------------------------------
-        # 1) Attempt native minimal-flag launch (non-Docker only)
+        # 1) Attempt native minimal-flag launch (non-Docker only, non-headless only)
         # ------------------------------------------------------------
 
-        if environment != 'docker':
+        # Skip native launch in headless mode - native Chrome doesn't support headless
+        if environment != 'docker' and not headless:
             import os
             user_data_dir = None
             profile_dir = None
@@ -441,35 +456,44 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                     logger.info(f"Using configured user data directory from options: {arg}")
                     break
             
-            # If no user-data-dir is set, use the US profile path as fallback
+            # If no user-data-dir is set, decide based on headless mode
             if not user_data_arg_found:
-                # Use the same path as US profile for fallback
-                import os
-                us_profile_path = config['country_profiles'].get('US')
-                if us_profile_path:
-                    # Use the exact same path as US profile
-                    os.makedirs(us_profile_path, exist_ok=True)
-                    options.add_argument(f'--user-data-dir={us_profile_path}')
-                    logger.info(f"Using US profile path for undetected-chromedriver: {us_profile_path}")
+                if headless:
+                    # In headless mode, always use a temporary directory to avoid profile conflicts
+                    import tempfile
+                    temp_user_data_dir = tempfile.mkdtemp(prefix="uc_headless_")
+                    options.add_argument(f'--user-data-dir={temp_user_data_dir}')
+                    logger.info(f"Headless mode: using temporary directory: {temp_user_data_dir}")
                 else:
-                    # Fallback to creating undetected_chrome subdirectory if no US profile configured
-                    fallback_profile_path = config.get('browser_profile_path', '')
-                    if fallback_profile_path:
-                        uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
-                        os.makedirs(uc_profile_path, exist_ok=True)
-                        options.add_argument(f'--user-data-dir={uc_profile_path}')
-                        logger.info(f"No US profile configured, using undetected_chrome subdirectory: {uc_profile_path}")
+                    # Non-headless mode: use the US profile path as fallback
+                    import os
+                    us_profile_path = config['country_profiles'].get('US')
+                    if us_profile_path:
+                        # Use the exact same path as US profile
+                        os.makedirs(us_profile_path, exist_ok=True)
+                        options.add_argument(f'--user-data-dir={us_profile_path}')
+                        logger.info(f"Using US profile path for undetected-chromedriver: {us_profile_path}")
                     else:
-                        # Fallback to temporary directory if no config found
-                        import tempfile
-                        temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
-                        options.add_argument(f'--user-data-dir={temp_user_data_dir}')
-                        logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
+                        # Fallback to creating undetected_chrome subdirectory if no US profile configured
+                        fallback_profile_path = config.get('browser_profile_path', '')
+                        if fallback_profile_path:
+                            uc_profile_path = os.path.join(fallback_profile_path, 'undetected_chrome')
+                            os.makedirs(uc_profile_path, exist_ok=True)
+                            options.add_argument(f'--user-data-dir={uc_profile_path}')
+                            logger.info(f"No US profile configured, using undetected_chrome subdirectory: {uc_profile_path}")
+                        else:
+                            # Fallback to temporary directory if no config found
+                            import tempfile
+                            temp_user_data_dir = tempfile.mkdtemp(prefix="uc_chrome_")
+                            options.add_argument(f'--user-data-dir={temp_user_data_dir}')
+                            logger.info(f"No configured profile found, using temporary directory: {temp_user_data_dir}")
             
             # Try to create undetected Chrome driver with SSL error handling
+            # Note: headless mode is set via options.add_argument('--headless=new'), not via uc.Chrome(headless=True)
+            # Setting both can cause conflicts in some uc versions
             try:
-                driver = uc.Chrome(options=options, headless=headless)
-                logger.info("WebDriver initialized successfully using undetected-chromedriver")
+                driver = uc.Chrome(options=options, use_subprocess=False)
+                logger.info(f"WebDriver initialized successfully using undetected-chromedriver (headless={headless})")
             except Exception as uc_error:
                 # If SSL certificate error occurs, try to use bypass or fallback
                 if "SSL: CERTIFICATE_VERIFY_FAILED" in str(uc_error) or "certificate verify failed" in str(uc_error):
@@ -489,7 +513,7 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                         urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl_context)))
                         
                         # Try again with SSL bypass
-                        driver = uc.Chrome(options=options, headless=headless)
+                        driver = uc.Chrome(options=options, use_subprocess=False)
                         logger.info("Successfully created undetected-chromedriver with SSL bypass")
                     except Exception as retry_error:
                         logger.warning(f"Undetected-chromedriver still failed after SSL bypass: {retry_error}")
@@ -510,14 +534,16 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                     # For other errors, just re-raise
                     raise uc_error
             
-                    # Store temp directory for cleanup if it was created
-        if 'temp_user_data_dir' in locals():
-            driver._temp_user_data_dir = temp_user_data_dir
-        
-        # Store proxy extension directories for cleanup if they exist
-        if hasattr(options, '_proxy_extension_dirs'):
-            driver._proxy_extension_dirs = options._proxy_extension_dirs
+            # Store temp directory for cleanup if it was created
+            if 'temp_user_data_dir' in locals():
+                driver._temp_user_data_dir = temp_user_data_dir
+            
+            # Store proxy extension directories for cleanup if they exist
+            if hasattr(options, '_proxy_extension_dirs'):
+                driver._proxy_extension_dirs = options._proxy_extension_dirs
+                
         else:
+            # Fallback when uc is not available or in Docker environment
             if environment == 'docker':
                 # In Docker, use the system chromium/chrome
                 service = ChromeService()
@@ -541,21 +567,25 @@ def create_chrome_driver(country=None, headless=None, account_id=None):
                     logger.info("WebDriver initialized successfully (fallback)")
         
         # Apply additional JS / CDP stealth tweaks even if uc is used
-        _apply_stealth_settings(
-            driver,
-            user_agent=(
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
-            ),
-        )
-        
-        # --- Optional Amazon auto-login ---
-        try:
-            # default_country from config or provided country param
-            login_country = country or config.get('default_country', 'US')
-            ensure_amazon_logged_in(driver, login_country, account_config=account_config)
-        except Exception as e:
-            logger.warning("ensure_amazon_logged_in failed: %s", e)
+        # Skip in headless mode as it can cause issues with temporary profiles
+        if not headless:
+            _apply_stealth_settings(
+                driver,
+                user_agent=(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+                ),
+            )
+            
+            # --- Optional Amazon auto-login ---
+            try:
+                # default_country from config or provided country param
+                login_country = country or config.get('default_country', 'US')
+                ensure_amazon_logged_in(driver, login_country, account_config=account_config)
+            except Exception as e:
+                logger.warning("ensure_amazon_logged_in failed: %s", e)
+        else:
+            logger.info("Headless mode: skipping stealth settings and auto-login")
         
         # Mark account as used (if account manager is available)
         if selected_account_id:

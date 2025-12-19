@@ -116,6 +116,7 @@ def get_reviews(
 def get_bsr(
     category_id: str,
     country: str = "US",
+    max_pages: int = 2,
     account_id: Optional[str] = None,
     proxy_config: Optional[Dict] = None,
     headless: Optional[bool] = None,
@@ -127,6 +128,7 @@ def get_bsr(
     Args:
         category_id: Amazon类目ID
         country: 国家代码
+        max_pages: 最大爬取页数，默认2页
         account_id: 可选的账号ID
         proxy_config: 可选的代理配置
         headless: 是否无头模式
@@ -154,7 +156,7 @@ def get_bsr(
         }
     """
     from .scraping.bsr import scrape_bsr
-    return scrape_bsr(category_id, country, account_id, proxy_config, headless, **kwargs)
+    return scrape_bsr(category_id, country, max_pages, account_id, proxy_config, headless, **kwargs)
 
 
 def get_search_ranking(

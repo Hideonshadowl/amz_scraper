@@ -7,9 +7,9 @@ description: "SSH密钥配置和Windows ECS登录经验"
 ## 🔑 基本配置信息
 
 **ECS服务器信息:**
-- IP: <your-ip>
+- IP: <your-server-ip>
 - 用户: Administrator
-- 密码: <your_password>
+- 密码: <your-password>
 - 系统: Windows Server
 
 **SSH密钥文件:**
@@ -21,9 +21,9 @@ description: "SSH密钥配置和Windows ECS登录经验"
 **`~/.ssh/config` 配置:**
 ```
 Host ecs
-    HostName <your-ip>
+   HostName <your-server-ip>
     User Administrator
-    IdentityFile /Users/victor/.ssh/ecs_key
+   IdentityFile ~/.ssh/ecs_key
     IdentitiesOnly yes
     StrictHostKeyChecking no
 ```

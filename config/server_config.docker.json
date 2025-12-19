@@ -13,7 +13,7 @@
   },
   "amazon_login": {
     "email": "your_email@example.com",
-    "password": "<your_password>",
+    "password": "your_password_here",
     "login_state_storage": {
       "local_path": "./login_states",
       "cloud_path": "/opt/yuwen-scrawler/login_states",
@@ -35,7 +35,7 @@
   },
   "feishu": {
     "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/<your_webhook_token>",
-    "enabled": true
+    "enabled": false
   },
   "html_backup": {
     "enabled": true,
@@ -49,9 +49,9 @@
     }
   },
   "aws_s3": {
-    "enabled": true,
-    "bucket_name": "html-archive-backup",
-    "region": "us-east-2",
+    "enabled": false,
+    "bucket_name": "your-bucket-name",
+    "region": "us-east-1",
     "access_key_id": "<your_access_key_id>",
     "secret_access_key": "<your_secret_access_key>",
     "storage_class": "DEEP_ARCHIVE",
@@ -71,14 +71,14 @@
     "port": 5672,
     "username": "your-rabbitmq-username",
     "password": "your-rabbitmq-password",
-    "vhost": "scraping",
+    "vhost": "/",
     "queue_name": "data_scraping_queue_backup",
     "high_priority_queue_name": "high_priority_scraping_queue",
     "ssl_port": 5671,
     "use_ssl": false
   },
   "worker_heartbeat": {
-    "master_server_url": "http://<your-ip>:8000",
+    "master_server_url": "http://your-master-server:8000",
     "heartbeat_interval": 60,
     "worker_timeout": 180
   },
@@ -92,26 +92,20 @@
     },
     "proxies": [
       {
-        "name": "aliyun_external_proxy",
+        "name": "example_proxy",
         "type": "http",
-        "host": "<your-ip>",
+        "host": "proxy-host",
         "port": 8888,
-        "username": null,
-        "password": null,
-        "country": "CN",
-        "active": true,
-        "_note": "阿里云自建代理 - 阿里云外网代理"
+        "username": "<proxy_user_or_null>",
+        "password": "<proxy_pass_or_null>",
+        "country": "US",
+        "active": false,
+        "_note": "Example proxy placeholder"
       }
     ],
     "country_mapping": {
-      "CN": [
-        "aliyun_external_proxy"
-      ],
       "US": [
-        "aliyun_external_proxy"
-      ],
-      "UK": [
-        "aliyun_external_proxy"
+        "example_proxy"
       ]
     }
   }

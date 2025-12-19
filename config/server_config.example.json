@@ -5,20 +5,20 @@
       "name": "Primary Account",
       "login": {
         "email": "your_email@example.com",
-        "password": "<your_password>"
+        "password": "your_password_here"
       },
       "country_profiles": {
-        "US": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/us",
-        "CA": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/ca",
-        "UK": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/uk",
-        "DE": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/de",
-        "FR": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/fr",
-        "IT": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/it",
-        "ES": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/es"
+        "US": "/path/to/chrome/profile/account1/us",
+        "CA": "/path/to/chrome/profile/account1/ca",
+        "UK": "/path/to/chrome/profile/account1/uk",
+        "DE": "/path/to/chrome/profile/account1/de",
+        "FR": "/path/to/chrome/profile/account1/fr",
+        "IT": "/path/to/chrome/profile/account1/it",
+        "ES": "/path/to/chrome/profile/account1/es"
       },
       "proxy": {
-        "enabled": true,
-        "proxy_name": "aliyun_external_proxy"
+        "enabled": false,
+        "proxy_name": "brightdata_or_other_proxy"
       },
       "login_state_storage": {
         "local_path": "./data/login_states/account1",
@@ -42,13 +42,13 @@
         "password": "password2"
       },
       "country_profiles": {
-        "US": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/us",
-        "CA": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/ca",
-        "UK": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/uk",
-        "DE": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/de",
-        "FR": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/fr",
-        "IT": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/it",
-        "ES": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account2/es"
+        "US": "/path/to/chrome/profile/account2/us",
+        "CA": "/path/to/chrome/profile/account2/ca",
+        "UK": "/path/to/chrome/profile/account2/uk",
+        "DE": "/path/to/chrome/profile/account2/de",
+        "FR": "/path/to/chrome/profile/account2/fr",
+        "IT": "/path/to/chrome/profile/account2/it",
+        "ES": "/path/to/chrome/profile/account2/es"
       },
       "proxy": {
         "enabled": false

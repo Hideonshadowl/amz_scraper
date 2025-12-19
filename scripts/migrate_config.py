@@ -181,20 +181,20 @@ def create_example_multi_account_config() -> Dict[str, Any]:
                 "name": "Primary Account",
                 "login": {
                     "email": "your_email@example.com",
-                    "password": "<your_password>"
+                    "password": "your_password_here"
                 },
                 "country_profiles": {
-                    "US": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/us",
-                    "CA": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/ca",
-                    "UK": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/uk",
-                    "DE": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/de",
-                    "FR": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/fr",
-                    "IT": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/it",
-                    "ES": "/Users/victor/Library/Application Support/Google/Chrome/scrape/account1/es"
+                    "US": "/path/to/chrome/profile/account1/us",
+                    "CA": "/path/to/chrome/profile/account1/ca",
+                    "UK": "/path/to/chrome/profile/account1/uk",
+                    "DE": "/path/to/chrome/profile/account1/de",
+                    "FR": "/path/to/chrome/profile/account1/fr",
+                    "IT": "/path/to/chrome/profile/account1/it",
+                    "ES": "/path/to/chrome/profile/account1/es"
                 },
                 "proxy": {
-                    "enabled": True,
-                    "proxy_name": "aliyun_external_proxy"
+                    "enabled": False,
+                    "proxy_name": "brightdata_or_other_proxy"
                 },
                 "login_state_storage": {
                     "local_path": "./login_states/account1",

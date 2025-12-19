@@ -454,6 +454,8 @@ def scrape_bsr(
                         # BSR pages show products in order, so position = rank
                         calculated_rank = (current_page - 1) * 50 + valid_product_count
                         product_info['rank'] = calculated_rank
+                        # Also update bsr_rank to match calculated rank for consistency
+                        product_info['bsr_rank'] = calculated_rank
                         
                         page_products.append(product_info)
                         logger.debug(f"Extracted product: ASIN={product_info.get('asin')}, Rank={calculated_rank}")

@@ -174,7 +174,7 @@ ssh ubuntu@your-server-ip "cd /opt/yuwen-scrawler && docker-compose up -d"
 {
   "amazon_login": {
     "email": "your_email@example.com",
-    "password": "<your_password>",
+    "password": "your_password_here",
     "login_state_storage": {
       "local_path": "./login_states",
       "cloud_path": "/opt/yuwen-scrawler/login_states",

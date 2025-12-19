@@ -45,6 +45,9 @@ backup/
 *.bak
 *.backup
 
+# Result docs (generated outputs)
+result_docs/
+
 # Chrome profiles and cache
 chrome_profile/
 chrome_cache/
@@ -72,6 +75,7 @@ screenshots/
 # Sensitive configuration
 server_config.json
 server_config_sensitive.json
+server_config.json.backup_*
 .env.local
 .env.production
 
