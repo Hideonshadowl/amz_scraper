@@ -75,6 +75,8 @@ screenshots/
 # Sensitive configuration
 server_config.json
 server_config_sensitive.json
+server_config.docker.json
+aws_config.json
 server_config.json.backup_*
 .env.local
 .env.production
